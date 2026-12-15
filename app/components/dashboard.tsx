@@ -42,12 +42,14 @@ function statusLabel(
 export function Dashboard({
   onOpenProperty,
   onBrowseHomes,
+  onCompareHomes,
   onAddHome,
   onOpenWishlist,
   onEvaluate,
 }: {
   onOpenProperty: (homeId: string) => void;
   onBrowseHomes: () => void;
+  onCompareHomes: () => void;
   onAddHome: () => void;
   onOpenWishlist: () => void;
   onEvaluate: (homeId: string) => void;
@@ -137,7 +139,7 @@ export function Dashboard({
     nextStep = {
       body: t("dashboard.nextStepReady"),
       label: t("dashboard.compareHomes"),
-      onClick: onBrowseHomes,
+      onClick: onCompareHomes,
     };
   }
 
@@ -293,7 +295,7 @@ export function Dashboard({
             </p>
             <button
               type="button"
-              onClick={onBrowseHomes}
+              onClick={onCompareHomes}
               className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-olive px-4 text-[11px] font-medium text-cream transition-colors hover:bg-olive-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40 focus-visible:ring-offset-2 focus-visible:ring-offset-cream"
             >
               {t("dashboard.viewMatches")}

@@ -71,7 +71,7 @@ export function PropertyScreen({
 }) {
   const {
     toggleSaved,
-    setTourRequested,
+    updateHome,
     toggleFavorite,
     removeHome,
     getScoreForHome,
@@ -83,6 +83,10 @@ export function PropertyScreen({
   const { t, locale, number } = useI18n();
   const [shareMessage, setShareMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourDateTime, setTourDateTime] = useState(
+    home.tourDate ? home.tourDate.slice(0, 16) : "",
+  );
 
   const saved = home.saved;
   const scheduled = home.tourRequested;
@@ -134,7 +138,14 @@ export function PropertyScreen({
     },
     {
       label: t("property.tourDate"),
-      value: home.tourDate || t("property.tourDateNone"),
+      value: home.tourDate
+        ? new Intl.DateTimeFormat(locale === "es" ? "es-US" : "en-US", {
+            dateStyle: "medium",
+            timeStyle: home.tourDate.includes("T") ? "short" : undefined,
+          }).format(new Date(home.tourDate))
+        : home.tourRequested
+          ? t("property.tourRequestedNoDate")
+          : t("property.tourDateNone"),
     },
   ];
 
@@ -634,7 +645,7 @@ export function PropertyScreen({
       <div className="sticky bottom-0 z-20 flex gap-2 border-t border-line bg-cream/95 px-5 pb-[max(0.8rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
         <button
           type="button"
-          onClick={() => setTourRequested(home.id, true)}
+          onClick={() => setTourOpen(true)}
           className="flex flex-1 items-center justify-center gap-2 rounded-full bg-olive py-3.5 text-[13px] font-medium text-cream transition-colors hover:bg-olive-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40 focus-visible:ring-offset-2 focus-visible:ring-offset-cream"
         >
           {scheduled ? (
@@ -645,7 +656,7 @@ export function PropertyScreen({
           ) : (
             <>
               <CalendarIcon className="h-4 w-4" />
-              {t("property.scheduleTour")}
+              {t("property.requestTour")}
             </>
           )}
         </button>
@@ -666,6 +677,81 @@ export function PropertyScreen({
           {saved ? t("common.saved") : t("common.save")}
         </button>
       </div>
+
+      <Sheet
+        open={tourOpen}
+        title={t("property.requestTour")}
+        onClose={() => setTourOpen(false)}
+        footer={
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void updateHome(home.id, {
+                  tourRequested: true,
+                  tourDate: tourDateTime || null,
+                  tourStatus: tourDateTime ? "scheduled" : "none",
+                });
+                setTourOpen(false);
+              }}
+              className="min-h-11 w-full rounded-full bg-olive px-4 text-[12px] font-medium text-cream"
+            >
+              {t("property.saveTourRequest")}
+            </button>
+            {scheduled && (
+              <button
+                type="button"
+                onClick={() => {
+                  void updateHome(home.id, {
+                    tourRequested: false,
+                    tourDate: null,
+                    tourStatus: "cancelled",
+                  });
+                  setTourDateTime("");
+                  setTourOpen(false);
+                }}
+                className="min-h-11 w-full rounded-full border border-clay/30 bg-clay/[0.05] px-4 text-[12px] font-medium text-clay"
+              >
+                {t("property.cancelTourRequest")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setTourOpen(false)}
+              className="min-h-11 w-full rounded-full border border-line bg-white/70 px-4 text-[12px] font-medium text-ink"
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        }
+      >
+        <p className="text-[12px] leading-5 text-muted">
+          {t("property.tourRequestBody")}
+        </p>
+        <label className="mt-4 block">
+          <span className="text-[10px] text-muted">
+            {t("property.tourDateTime")}
+          </span>
+          <input
+            type="datetime-local"
+            value={tourDateTime}
+            onChange={(event) => setTourDateTime(event.target.value)}
+            className="mt-1.5 w-full rounded-xl border border-line bg-white/75 px-3 py-2.5 text-[12px] text-ink outline-none focus:border-olive/35 focus:ring-2 focus:ring-olive/15"
+          />
+        </label>
+        {scheduled && (
+          <p role="status" className="mt-3 text-[11px] text-olive">
+            {home.tourDate
+              ? t("property.tourRequestedFor", {
+                  date: new Intl.DateTimeFormat(
+                    locale === "es" ? "es-US" : "en-US",
+                    { dateStyle: "medium", timeStyle: "short" },
+                  ).format(new Date(home.tourDate)),
+                })
+              : t("property.tourRequestedNoDate")}
+          </p>
+        )}
+      </Sheet>
 
       <Sheet
         open={confirmDelete}

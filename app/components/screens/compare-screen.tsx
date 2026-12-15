@@ -246,6 +246,7 @@ export function CompareScreen({
   onEditProperty,
   onOpenRequirement,
   onAddHome,
+  onBackToHomes,
 }: {
   onOpenProperty: (homeId: string) => void;
   onOpenBudget: (homeId: string) => void;
@@ -254,6 +255,7 @@ export function CompareScreen({
   onEditProperty: (homeId: string, featureKey?: string) => void;
   onOpenRequirement: (requirementId: string) => void;
   onAddHome: () => void;
+  onBackToHomes: () => void;
 }) {
   const {
     homes,
@@ -826,6 +828,13 @@ export function CompareScreen({
   return (
     <div className="flex flex-1 flex-col">
       <header className="px-6 pt-8">
+        <button
+          type="button"
+          onClick={onBackToHomes}
+          className="mb-3 min-h-9 rounded-full border border-line bg-white/60 px-3 text-[10px] font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40"
+        >
+          ← {t("homes.title")}
+        </button>
         <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
           {t("compare.eyebrow")}
         </p>

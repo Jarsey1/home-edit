@@ -205,7 +205,9 @@ export const DEFAULT_BUDGET_INPUTS: BudgetInputs = {
   monthlyMortgageInsurance: 0,
   monthlyFloodInsurance: 0,
   monthlyOther: 0,
-  targetMonthly: 7_500,
+  // 0 = user has not set a target; affordability must not compare
+  // against an invented default.
+  targetMonthly: 0,
   closingCosts: 18_000,
   inspection: 650,
   appraisal: 700,

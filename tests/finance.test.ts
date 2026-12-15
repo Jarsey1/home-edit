@@ -42,6 +42,7 @@ describe("budget calculations", () => {
     monthlyMortgageInsurance: 0,
     monthlyFloodInsurance: 0,
     monthlyOther: 0,
+    targetMonthly: 7_500,
   });
 
   it("itemizes principal, taxes, insurance, HOA and reserves", () => {
@@ -57,6 +58,24 @@ describe("budget calculations", () => {
     const result = calculateBudget(inputs);
     expect(result.upfrontCash).toBe(107_850);
     expect(result.totalInterest).toBe(0);
+  });
+
+  it("does not compare against a target the user never set", () => {
+    const result = calculateBudget({
+      ...inputs,
+      targetMonthly: DEFAULT_BUDGET_INPUTS.targetMonthly,
+    });
+    expect(DEFAULT_BUDGET_INPUTS.targetMonthly).toBe(0);
+    expect(result.differenceFromTarget).toBeNull();
+    expect(result.withinTarget).toBeNull();
+  });
+
+  it("rounds derived money inputs instead of keeping raw floats", () => {
+    const normalized = normalizeBudgetInputs({
+      ...inputs,
+      monthlyMaintenance: 54.16999999999999,
+    });
+    expect(normalized.monthlyMaintenance).toBe(54.17);
   });
 
   it("reports the difference from the target budget", () => {
