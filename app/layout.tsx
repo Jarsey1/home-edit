@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Geist, Playfair_Display } from "next/font/google";
 import { AppDataProvider } from "./lib/app-data";
 import { LanguageProvider } from "./lib/i18n";
-import { isLocale, LOCALE_COOKIE } from "./lib/locale";
+import {
+  isLocale,
+  LOCALE_COOKIE,
+  localeFromAcceptLanguage,
+} from "./lib/locale";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -17,7 +21,8 @@ const playfair = Playfair_Display({
   weight: ["400", "500", "600"],
 });
 
-// The language cookie decides <html lang> before paint.
+// The saved language cookie decides <html lang> before paint; on a first
+// visit (no cookie) the device's Accept-Language is used instead.
 export const metadata: Metadata = {
   title: "The Next Home Edit",
   description: "Your home search, organized.",
@@ -45,7 +50,9 @@ export default async function RootLayout({
 }: LayoutProps<"/">) {
   const cookieStore = await cookies();
   const storedLocale = cookieStore.get(LOCALE_COOKIE)?.value;
-  const locale = isLocale(storedLocale) ? storedLocale : "en";
+  const locale = isLocale(storedLocale)
+    ? storedLocale
+    : localeFromAcceptLanguage((await headers()).get("accept-language"));
 
   return (
     <html

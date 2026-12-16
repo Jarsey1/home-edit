@@ -26,7 +26,7 @@ export function WelcomeScreen() {
     resendConfirmation,
     requestPasswordReset,
   } = useAppData();
-  const { t } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const [emailOpen, setEmailOpen] = useState(false);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -106,7 +106,40 @@ export function WelcomeScreen() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-cream px-6 py-10 sm:my-7 sm:min-h-[calc(100dvh-3.5rem)] sm:rounded-[40px] sm:border sm:border-line sm:shadow-[0_40px_90px_-35px_rgba(53,48,38,0.45)]">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-cream px-6 pb-10 pt-[max(1.25rem,env(safe-area-inset-top))] sm:my-7 sm:min-h-[calc(100dvh-3.5rem)] sm:rounded-[40px] sm:border sm:border-line sm:pt-6 sm:shadow-[0_40px_90px_-35px_rgba(53,48,38,0.45)]">
+      <div className="flex justify-end">
+        <div
+          role="group"
+          aria-label={t("more.language")}
+          className="flex shrink-0 rounded-full border border-line bg-parchment p-0.5"
+        >
+          {(
+            [
+              { id: "en" as const, label: "EN" },
+              { id: "es" as const, label: "ES" },
+            ]
+          ).map((option) => {
+            const active = locale === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                lang={option.id}
+                onClick={() => setLocale(option.id)}
+                aria-pressed={active}
+                className={[
+                  "min-h-9 rounded-full px-3 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40",
+                  active
+                    ? "bg-olive text-cream shadow-sm"
+                    : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div className="flex flex-1 flex-col justify-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-olive text-cream">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6" aria-hidden="true">
