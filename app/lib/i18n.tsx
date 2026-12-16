@@ -1002,7 +1002,7 @@ export const en = {
   "dashboard.pendingCount": "{count} waiting",
 
   "compare.selectProperties": "Compare properties",
-  "compare.selectHint": "Tap to choose two or more homes.",
+  "compare.selectHint": "All homes are included — tap one to remove it from the comparison.",
   "compare.showing": "{selected} of {total} homes",
   "compare.all": "All",
   "compare.atLeastTwo": "Keep at least two homes selected.",
@@ -2112,7 +2112,7 @@ export const es: Record<TranslationKey, string> = {
   "dashboard.pendingCount": "{count} pendientes",
 
   "compare.selectProperties": "Comparar propiedades",
-  "compare.selectHint": "Toca para elegir dos o más casas.",
+  "compare.selectHint": "Todas las casas están incluidas: toca una para quitarla de la comparación.",
   "compare.showing": "{selected} de {total} casas",
   "compare.all": "Todas",
   "compare.atLeastTwo": "Mantén al menos dos casas seleccionadas.",

@@ -3,6 +3,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -10,10 +11,13 @@ import {
 } from "react";
 import { useAppData, type ScoredHome } from "../../lib/app-data";
 import {
-  defaultComparisonIds,
-  normalizeComparisonIds,
-  selectedHomes,
-  toggleComparisonId,
+  allComparisonSelection,
+  comparisonSelectedIds,
+  migrateLegacyComparisonIds,
+  parseComparisonSelection,
+  selectAllComparison,
+  toggleComparisonSelection,
+  type ComparisonSelection,
 } from "../../lib/comparison";
 import {
   formatGarageLabel,
@@ -58,20 +62,49 @@ import {
   XIcon,
 } from "../icons";
 
-const COMPARISON_STORAGE_KEY = "next-home-edit:comparison:v1";
+const COMPARISON_STORAGE_KEY = "next-home-edit:comparison:v2";
+const LEGACY_COMPARISON_STORAGE_KEY = "next-home-edit:comparison:v1";
 
-function storedComparisonIds(): string[] {
-  if (typeof window === "undefined") return [];
+function storedComparisonSelection(): {
+  selection: ComparisonSelection;
+  legacyIds: string[] | null;
+} {
+  if (typeof window === "undefined") {
+    return { selection: allComparisonSelection(), legacyIds: null };
+  }
   try {
     const raw = window.localStorage.getItem(COMPARISON_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed)
-      ? parsed.filter((value): value is string => typeof value === "string")
-      : [];
+    if (raw) {
+      const parsed = parseComparisonSelection(JSON.parse(raw) as unknown);
+      if (parsed) return { selection: parsed, legacyIds: null };
+    }
+    const legacyRaw = window.localStorage.getItem(
+      LEGACY_COMPARISON_STORAGE_KEY,
+    );
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw) as unknown;
+      const legacyIds = Array.isArray(parsed)
+        ? parsed.filter(
+            (value): value is string => typeof value === "string",
+          )
+        : [];
+      // Hold the legacy ids as an explicit set until homes finish
+      // loading; migration then decides whether they were a real
+      // choice or just the old auto-saved first-two default.
+      return {
+        selection: {
+          mode: "explicit",
+          deselectedIds: [],
+          addedIds: [],
+          selectedIds: legacyIds,
+        },
+        legacyIds,
+      };
+    }
   } catch {
-    return [];
+    // Fall through to preselect-all.
   }
+  return { selection: allComparisonSelection(), legacyIds: null };
 }
 
 type SectionId = "match" | "details" | "financial" | "neighborhood" | "community";
@@ -273,15 +306,14 @@ export function CompareScreen({
     accountSynced,
   } = useAppData();
   const { t, locale } = useI18n();
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const stored = storedComparisonIds();
-    // Keep raw stored ids until the saved homes are available. Normalizing
-    // against the initial demo snapshot would discard a valid third selection
-    // before Supabase finishes loading.
-    return stored.length > 0
-      ? stored
-      : defaultComparisonIds(homes, 2);
-  });
+  const [storedSelection] = useState(storedComparisonSelection);
+  const [selection, setSelection] = useState<ComparisonSelection>(
+    storedSelection.selection,
+  );
+  const legacyIdsRef = useRef<string[] | null>(storedSelection.legacyIds);
+  const [legacyPending, setLegacyPending] = useState(
+    storedSelection.legacyIds !== null,
+  );
   const [selectionMessage, setSelectionMessage] = useState("");
   const [addingNote, setAddingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
@@ -302,24 +334,38 @@ export function CompareScreen({
     community: true,
   });
 
+  // One-time legacy migration, once the real homes are loaded:
+  // an auto-saved first-two default becomes preselect-all, a set the
+  // user actually picked stays explicit.
   useEffect(() => {
+    if (!ready || legacyIdsRef.current === null) return;
+    const legacyIds = legacyIdsRef.current;
+    legacyIdsRef.current = null;
+    setLegacyPending(false);
+    setSelection(migrateLegacyComparisonIds(homes, legacyIds));
+  }, [ready, homes]);
+
+  useEffect(() => {
+    // Don't persist the pre-migration legacy set as v2; if the app
+    // closes before homes load, migration should still run next open.
+    if (legacyPending) return;
     try {
       window.localStorage.setItem(
         COMPARISON_STORAGE_KEY,
-        JSON.stringify(selectedIds),
+        JSON.stringify(selection),
       );
     } catch {
       // Selection still works in memory if device storage is unavailable.
     }
-  }, [selectedIds]);
+  }, [selection, legacyPending]);
 
-  const selected = useMemo(
-    () => selectedHomes(homes, selectedIds, 2),
-    [homes, selectedIds],
-  );
   const normalizedIds = useMemo(
-    () => normalizeComparisonIds(homes, selectedIds, 2),
-    [homes, selectedIds],
+    () => comparisonSelectedIds(homes, selection),
+    [homes, selection],
+  );
+  const selected = useMemo(
+    () => homes.filter((home) => normalizedIds.includes(home.id)),
+    [homes, normalizedIds],
   );
 
   const entries = useMemo<CompareEntry[]>(
@@ -429,18 +475,24 @@ export function CompareScreen({
   }
 
   function toggleSelected(homeId: string) {
-    const next = toggleComparisonId(homes, selectedIds, homeId, 2);
-    if (next.length === normalizedIds.length && !next.includes(homeId)) {
+    // A tap before legacy migration finishes is an explicit choice;
+    // cancel migration so it cannot override the user.
+    legacyIdsRef.current = null;
+    setLegacyPending(false);
+    const next = toggleComparisonSelection(homes, selection, homeId, 2);
+    if (next === selection && normalizedIds.includes(homeId)) {
       setSelectionMessage(t("compare.atLeastTwo"));
       return;
     }
     setSelectionMessage("");
-    setSelectedIds(next);
+    setSelection(next);
   }
 
   function selectAll() {
+    legacyIdsRef.current = null;
+    setLegacyPending(false);
     setSelectionMessage("");
-    setSelectedIds(homes.map((home) => home.id));
+    setSelection(selectAllComparison(homes));
   }
 
   function submitNote(event: FormEvent) {
