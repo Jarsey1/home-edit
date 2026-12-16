@@ -1,6 +1,5 @@
 import {
   CATEGORY_ORDER,
-  DEFAULT_BUDGET_INPUTS,
   type Importance,
   type RequirementType,
   type RequirementValue,
@@ -359,7 +358,7 @@ const BASE_REQUIREMENTS: Array<{
     category: "financial",
     featureKey: "monthlyOwnershipCost",
     type: "max",
-    expectedValue: Math.round(DEFAULT_BUDGET_INPUTS.targetMonthly),
+    expectedValue: 7_500, // unconfigured suggestion; user sets their own
     importance: "nice",
     configured: false,
   },

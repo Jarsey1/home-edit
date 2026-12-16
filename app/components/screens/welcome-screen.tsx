@@ -287,6 +287,17 @@ export function WelcomeScreen() {
       <p className="mt-8 text-center text-[9px] leading-4 text-muted">
         {t("welcome.privacyNote")}
       </p>
+      <p className="mt-2 text-center text-[9px] leading-4 text-muted">
+        {t("welcome.legalPrefix")}{" "}
+        <a href="/terms" className="text-olive underline underline-offset-2">
+          {t("settings.terms")}
+        </a>{" "}
+        {t("welcome.legalAnd")}{" "}
+        <a href="/privacy" className="text-olive underline underline-offset-2">
+          {t("settings.privacy")}
+        </a>
+        .
+      </p>
     </main>
   );
 }

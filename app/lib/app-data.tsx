@@ -3383,8 +3383,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       if (home.tourStatus === "cancelled" || home.tourStatus === "toured") {
         return false;
       }
-      if (home.tourDate && home.tourDate >= today) return true;
-      return home.tourRequested && !home.tourDate;
+      // A dateless request is not an upcoming tour.
+      return Boolean(home.tourDate && home.tourDate.slice(0, 10) >= today);
     }).length;
 
     const mustRequirements = activeRequirements.filter(
