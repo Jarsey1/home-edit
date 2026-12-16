@@ -12,6 +12,19 @@
 export const DEFAULT_DAILY_CAP = 300;
 export const PER_IP_HOURLY_LIMIT = 60;
 
+export type PhotoSource = "streetview" | "satellite";
+
+/**
+ * Which image to fetch given the Street View metadata status.
+ * Gated/new communities often have no panorama (ZERO_RESULTS);
+ * fall back to a satellite aerial so the home still gets a pic.
+ */
+export function photoSourceForMetadataStatus(
+  status: string | undefined,
+): PhotoSource {
+  return status === "OK" ? "streetview" : "satellite";
+}
+
 /** STREET_VIEW_ENABLED=false (or 0/no/off) turns the feature off. */
 export function streetViewEnabled(value: string | undefined): boolean {
   if (value === undefined) return true;
