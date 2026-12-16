@@ -280,7 +280,7 @@ export function EditPropertyScreen({
         <p className="text-[12px] leading-5 text-muted">{t("edit.intro")}</p>
 
         <div className="mt-4 rounded-[24px] border border-line bg-white/50 p-4">
-          <PhotoInput value={photo} onChange={setPhoto} />
+          <PhotoInput value={photo} onChange={setPhoto} address={address} city={city} />
         </div>
 
         <div className="mt-4 space-y-4">
