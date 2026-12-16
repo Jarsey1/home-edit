@@ -90,8 +90,8 @@ function buildGoogleSuggestion(
   const main = place?.structuredFormat?.mainText?.text?.trim() ?? "";
   const secondary = place?.structuredFormat?.secondaryText?.text?.trim() ?? "";
   if (!main) return null;
-  // Secondary looks like "Hialeah, FL 33018, USA" — pull state code + ZIP.
-  const match = secondary.match(/,\s*([A-Z]{2})\s+(\d{5})/);
+  // Secondary looks like "Hialeah, FL" or "Hialeah, FL 33018, USA".
+  const match = secondary.match(/,\s*([A-Z]{2})(?:\s+\d{5})?(?:,|$)/);
   const state = match ? findState(match[1]) : undefined;
   const city = secondary.replace(/,\s*USA$/, "");
   return {
