@@ -9,6 +9,7 @@ import { CitiesScreen } from "./components/screens/cities-screen";
 import { CompareScreen } from "./components/screens/compare-screen";
 import { EditPropertyScreen } from "./components/screens/edit-property-screen";
 import { EvaluateScreen } from "./components/screens/evaluate-screen";
+import { HomesScreen } from "./components/screens/homes-screen";
 import { MoreScreen } from "./components/screens/more-screen";
 import { NeighborhoodScreen } from "./components/screens/neighborhood-screen";
 import { PropertyScreen } from "./components/screens/property-screen";
@@ -53,6 +54,7 @@ export default function HomeApp() {
   const [tab, setTab] = useState<TabId>("home");
   const [overlays, setOverlays] = useState<Overlay[]>([]);
   const [wishlistFocus, setWishlistFocus] = useState<string | null>(null);
+  const [homesView, setHomesView] = useState<"list" | "compare">("list");
   const overlay = overlays[overlays.length - 1] ?? null;
   const overlayHome =
     overlay && "homeId" in overlay
@@ -61,12 +63,22 @@ export default function HomeApp() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [tab, overlays.length]);
+    const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
+    return () => window.cancelAnimationFrame(frame);
+  }, [tab, homesView, overlays.length, overlay?.type]);
 
   function changeTab(next: TabId) {
     setOverlays([]);
     setWishlistFocus(null);
+    if (next === "homes") setHomesView("list");
     setTab(next);
+  }
+
+  function openCompare() {
+    setOverlays([]);
+    setWishlistFocus(null);
+    setHomesView("compare");
+    setTab("homes");
   }
 
   function openProperty(homeId: string) {
@@ -248,13 +260,22 @@ export default function HomeApp() {
             <Dashboard
               onOpenProperty={openProperty}
               onBrowseHomes={() => changeTab("homes")}
+              onCompareHomes={openCompare}
               onAddHome={() => setOverlays([{ type: "add-home" }])}
               onOpenWishlist={() => changeTab("wishlist")}
               onEvaluate={openPropertyEvaluation}
             />
           )}
 
-          {tab === "homes" && (
+          {tab === "homes" && homesView === "list" && (
+            <HomesScreen
+              onOpenProperty={openProperty}
+              onCompare={openCompare}
+              onAddHome={() => setOverlays([{ type: "add-home" }])}
+            />
+          )}
+
+          {tab === "homes" && homesView === "compare" && (
             <CompareScreen
               onOpenProperty={openProperty}
               onOpenBudget={(homeId) =>
@@ -267,6 +288,7 @@ export default function HomeApp() {
               }
               onOpenRequirement={openWishlistRequirement}
               onAddHome={() => setOverlays([{ type: "add-home" }])}
+              onBackToHomes={() => setHomesView("list")}
             />
           )}
 
@@ -280,7 +302,7 @@ export default function HomeApp() {
 
           {tab === "more" && (
             <MoreScreen
-              onOpenHomes={() => changeTab("homes")}
+              onOpenHomes={openCompare}
               onOpenWishlist={() => changeTab("wishlist")}
               onOpenBudget={() => setOverlays([{ type: "budget" }])}
               onOpenTour={() => {
