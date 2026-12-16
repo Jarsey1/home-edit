@@ -1022,6 +1022,25 @@ export function CompareScreen({
               )}
             </section>
 
+            {homes.length === 1 && (
+              <section className="mt-4 rounded-[20px] border border-line bg-white/45 px-5 py-6 text-center">
+                <p className="font-serif text-[19px] leading-tight text-ink">
+                  {t("compare.oneHomeTitle")}
+                </p>
+                <p className="mt-2 text-[11.5px] leading-5 text-muted">
+                  {t("compare.oneHomeBody")}
+                </p>
+                <button
+                  type="button"
+                  onClick={onAddHome}
+                  className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-olive px-4 text-[11px] font-medium text-cream transition-colors hover:bg-olive-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40"
+                >
+                  <PlusIcon className="h-3.5 w-3.5" />
+                  {t("add.addHome")}
+                </button>
+              </section>
+            )}
+
             <section className="mt-4 rounded-[24px] bg-olive p-5 text-cream">
               <div className="flex items-baseline justify-between gap-3">
                 <p className="text-[10px] uppercase tracking-[0.18em] text-cream/75">

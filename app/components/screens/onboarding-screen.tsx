@@ -16,7 +16,7 @@ export function OnboardingScreen({
       t("onboarding.wishlistName"),
       null,
       true,
-      false,
+      true,
     );
     if (!wishlist) return;
     onStart(destination);
@@ -40,6 +40,19 @@ export function OnboardingScreen({
         <p className="mt-3 text-center text-[12px] leading-5 text-muted">
           {t("onboarding.body")}
         </p>
+
+        <ol className="mx-auto mt-7 max-w-[300px] space-y-2 text-left">
+          {[t("onboarding.step1"), t("onboarding.step2"), t("onboarding.step3")].map(
+            (step, index) => (
+              <li key={step} className="flex items-center gap-2.5 text-[11.5px] text-muted">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-parchment text-[10px] font-medium text-olive">
+                  {index + 1}
+                </span>
+                {step}
+              </li>
+            ),
+          )}
+        </ol>
 
         <div className="mt-8 space-y-2.5">
           <button
