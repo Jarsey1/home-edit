@@ -70,76 +70,80 @@ function matchesState(suggestion: AddressSuggestion, state: UsState) {
   );
 }
 
-type GeoapifyFeature = {
-  properties?: {
-    housenumber?: string;
-    street?: string;
-    postcode?: string;
-    city?: string;
-    state?: string;
-    state_code?: string;
-    country?: string;
-    country_code?: string;
-    place_id?: string;
-    formatted?: string;
-    address_line1?: string;
+type GooglePlacePrediction = {
+  placePrediction?: {
+    placeId?: string;
+    text?: { text?: string };
+    structuredFormat?: {
+      mainText?: { text?: string };
+      secondaryText?: { text?: string };
+    };
+    types?: string[];
   };
 };
 
-function buildGeoapifySuggestion(
-  feature: GeoapifyFeature,
+function buildGoogleSuggestion(
+  prediction: GooglePlacePrediction,
   index: number,
 ): AddressSuggestion | null {
-  const props = feature.properties ?? {};
-  const streetLine =
-    [props.housenumber, props.street].filter(Boolean).join(" ").trim() ||
-    props.address_line1?.trim() ||
-    "";
-  if (!streetLine) return null;
-  const region = [props.state, props.postcode].filter(Boolean).join(" ");
-  const city = [props.city, region].filter(Boolean).join(", ");
-  const state = props.state_code
-    ? findState(props.state_code)
-    : findStateByName(props.state ?? "");
+  const place = prediction.placePrediction;
+  const main = place?.structuredFormat?.mainText?.text?.trim() ?? "";
+  const secondary = place?.structuredFormat?.secondaryText?.text?.trim() ?? "";
+  if (!main) return null;
+  // Secondary looks like "Hialeah, FL 33018, USA" — pull state code + ZIP.
+  const match = secondary.match(/,\s*([A-Z]{2})\s+(\d{5})/);
+  const state = match ? findState(match[1]) : undefined;
+  const city = secondary.replace(/,\s*USA$/, "");
   return {
-    id: props.place_id ?? `geoapify-${index}`,
-    label: streetLine,
+    id: place?.placeId ?? `google-${index}`,
+    label: main,
     secondary: city,
-    address: streetLine,
+    address: main,
     city,
-    state: props.state ?? "",
-    stateCode: state?.code ?? props.state_code ?? "",
+    state: state?.name ?? "",
+    stateCode: state?.code ?? "",
   };
 }
 
-async function fetchGeoapifySuggestions(
+async function fetchGoogleSuggestions(
   query: string,
   limit: number,
 ): Promise<AddressSuggestion[] | null> {
-  const apiKey = process.env.GEOAPIFY_API_KEY;
+  const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey) return null;
-  const url = new URL("https://api.geoapify.com/v1/geocode/autocomplete");
-  url.searchParams.set("text", query);
-  url.searchParams.set("limit", String(limit));
-  url.searchParams.set("lang", "en");
-  url.searchParams.set("filter", "countrycode:us");
-  url.searchParams.set("apiKey", apiKey);
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(5000),
-  });
+  const response = await fetch(
+    "https://places.googleapis.com/v1/places:autocomplete",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+      },
+      body: JSON.stringify({
+        input: query,
+        includedRegionCodes: ["us"],
+        includedPrimaryTypes: ["street_address", "premise", "subpremise"],
+        languageCode: "en",
+      }),
+      signal: AbortSignal.timeout(5000),
+    },
+  );
   if (!response.ok) {
-    throw new Error(`Geoapify responded ${response.status}`);
+    throw new Error(`Google Places responded ${response.status}`);
   }
-  const payload = (await response.json()) as { features?: GeoapifyFeature[] };
+  const payload = (await response.json()) as {
+    suggestions?: GooglePlacePrediction[];
+  };
   const seen = new Set<string>();
   const results: AddressSuggestion[] = [];
-  for (const [index, feature] of (payload.features ?? []).entries()) {
-    const suggestion = buildGeoapifySuggestion(feature, index);
+  for (const [index, prediction] of (payload.suggestions ?? []).entries()) {
+    const suggestion = buildGoogleSuggestion(prediction, index);
     if (!suggestion) continue;
     const key = `${suggestion.label}|${suggestion.city}`.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     results.push(suggestion);
+    if (results.length >= limit) break;
   }
   return results;
 }
@@ -148,13 +152,14 @@ async function fetchSuggestions(
   query: string,
   limit: number,
 ): Promise<AddressSuggestion[]> {
-  // Geoapify primary (OSM + OpenAddresses, reliable house numbers);
-  // Photon fallback when no key is configured or Geoapify fails/empties.
+  // Google Places primary (best US house-number coverage, 10k free
+  // autocomplete requests/month); Photon fallback when no key is
+  // configured or Google fails/empties.
   try {
-    const geoapify = await fetchGeoapifySuggestions(query, limit);
-    if (geoapify && geoapify.length > 0) return geoapify;
+    const google = await fetchGoogleSuggestions(query, limit);
+    if (google && google.length > 0) return google;
   } catch (error) {
-    console.warn("Geoapify address lookup failed, falling back:", error);
+    console.warn("Google Places lookup failed, falling back:", error);
   }
   return fetchPhotonSuggestions(query, limit);
 }
