@@ -76,6 +76,7 @@ export function MoreScreen({
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   async function googleSignIn() {
     if (authBusy) return;
@@ -506,11 +507,27 @@ export function MoreScreen({
           <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" />
         </button>
 
-        <section className="mt-7">
-          <h2 className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
-            {t("more.about")}
-          </h2>
-          <div className="mt-3 overflow-hidden rounded-[22px] border border-line bg-white/50">
+        <section className="mt-3 overflow-hidden rounded-[18px] border border-line bg-white/50">
+          <button
+            type="button"
+            aria-expanded={aboutOpen}
+            onClick={() => setAboutOpen((open) => !open)}
+            className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-parchment/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/30"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] font-medium text-ink">
+                {t("more.about")}
+              </span>
+              <span className="block truncate text-[10px] text-muted">
+                {t("more.version", { version: buildInfo.version })}
+              </span>
+            </span>
+            <ChevronRightIcon
+              className={`h-4 w-4 shrink-0 text-muted transition-transform ${aboutOpen ? "rotate-90" : ""}`}
+            />
+          </button>
+          {aboutOpen ? (
+          <div className="border-t border-line/70">
             {[
               {
                 label: t("more.environment"),
@@ -547,6 +564,7 @@ export function MoreScreen({
               </div>
             ))}
           </div>
+          ) : null}
         </section>
 
         <p className="mt-7 text-center text-[10px] leading-5 text-muted">
