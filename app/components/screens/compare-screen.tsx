@@ -1043,6 +1043,19 @@ export function CompareScreen({
                   </SummaryLine>
                 )}
 
+                {summary.tiedHighest.length > 1 && (
+                  <SummaryLine tone="cream">
+                    {t("compare.tiedHighest", {
+                      wishlist: activeName,
+                      addresses: summary.tiedHighest
+                        .map((candidate) => candidate.address)
+                        .join(" · "),
+                      percent:
+                        summary.tiedHighest[0].score.scoreRounded ?? 0,
+                    })}
+                  </SummaryLine>
+                )}
+
                 {summary.lowestCost?.monthlyCost !== undefined &&
                   summary.lowestCost?.monthlyCost !== null && (
                   <SummaryLine tone="cream">
@@ -1114,6 +1127,7 @@ export function CompareScreen({
                   </SummaryLine>
                 ))}
                 {summary.highestScore === null &&
+                  summary.tiedHighest.length === 0 &&
                   summary.disqualified.length === 0 &&
                   summary.insufficient.length === 0 &&
                   summary.missingInformation.length === 0 && (

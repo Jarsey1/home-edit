@@ -162,6 +162,8 @@ export const en = {
     "Deterministic insights from your active wishlist and stored facts.",
   "compare.highestScore":
     "Ranks highest against {wishlist}: {address} at {percent}% match, based on {coverage}% of your weighted preferences.",
+  "compare.tiedHighest":
+    "Tied against {wishlist}: {addresses} at {percent}% match.",
   "compare.lowestCost":
     "Lowest estimated monthly ownership cost: {address} at {amount}.",
   "compare.mostMust":
@@ -1071,7 +1073,7 @@ export const en = {
   "common.error": "Something went wrong. Please try again.",
   "homes.eyebrow": "Your shortlist",
   "homes.title": "Saved homes",
-  "homes.intro": "Browse the homes you saved. Open one for details, or compare up to three side by side.",
+  "homes.intro": "Browse the homes you saved. Open one for details, or compare them side by side.",
   "homes.compare": "Compare homes",
   "homes.emptyTitle": "No saved homes yet",
   "homes.emptyBody": "Add a home you are considering and it will appear here.",
@@ -1096,7 +1098,7 @@ export const en = {
 
 export type TranslationKey = keyof typeof en;
 
-const es: Record<TranslationKey, string> = {
+export const es: Record<TranslationKey, string> = {
   "common.add": "Agregar",
   "common.change": "Cambiar",
   "common.goBack": "Volver",
@@ -1252,6 +1254,8 @@ const es: Record<TranslationKey, string> = {
     "Conclusiones deterministas de tu lista activa y los datos guardados.",
   "compare.highestScore":
     "Mejor posición con {wishlist}: {address} con {percent}% de compatibilidad, basado en {coverage}% de tus preferencias ponderadas.",
+  "compare.tiedHighest":
+    "Empate con {wishlist}: {addresses} con {percent}% de compatibilidad.",
   "compare.lowestCost":
     "Menor costo mensual estimado: {address} a {amount}.",
   "compare.mostMust":
@@ -2181,7 +2185,7 @@ const es: Record<TranslationKey, string> = {
   "common.error": "Algo salió mal. Inténtalo de nuevo.",
   "homes.eyebrow": "Tu selección",
   "homes.title": "Casas guardadas",
-  "homes.intro": "Explora las casas que guardaste. Abre una para ver detalles o compara hasta tres lado a lado.",
+  "homes.intro": "Explora las casas que guardaste. Abre una para ver detalles o compáralas lado a lado.",
   "homes.compare": "Comparar casas",
   "homes.emptyTitle": "Aún no hay casas guardadas",
   "homes.emptyBody": "Agrega una casa que estés considerando y aparecerá aquí.",
