@@ -167,13 +167,18 @@ export function WelcomeScreen() {
             </div>
 
             {!emailOpen ? (
-              <button
-                type="button"
-                onClick={() => setEmailOpen(true)}
-                className="min-h-11 w-full rounded-full border border-line bg-white/60 px-4 text-[12px] font-medium text-ink"
-              >
-                {t("welcome.continueEmail")}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setEmailOpen(true)}
+                  className="min-h-11 w-full rounded-full border border-line bg-white/60 px-4 text-[12px] font-medium text-ink"
+                >
+                  {t("welcome.continueEmail")}
+                </button>
+                <p className="mt-4 text-center text-[11px] leading-4 text-muted">
+                  {t("welcome.newHere")}
+                </p>
+              </>
             ) : (
               <div className="rounded-[22px] border border-line bg-white/55 p-4">
                 <div className="flex rounded-full border border-line bg-parchment p-0.5">
