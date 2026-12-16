@@ -70,7 +70,101 @@ function matchesState(suggestion: AddressSuggestion, state: UsState) {
   );
 }
 
+type GooglePlacePrediction = {
+  placePrediction?: {
+    placeId?: string;
+    text?: { text?: string };
+    structuredFormat?: {
+      mainText?: { text?: string };
+      secondaryText?: { text?: string };
+    };
+    types?: string[];
+  };
+};
+
+function buildGoogleSuggestion(
+  prediction: GooglePlacePrediction,
+  index: number,
+): AddressSuggestion | null {
+  const place = prediction.placePrediction;
+  const main = place?.structuredFormat?.mainText?.text?.trim() ?? "";
+  const secondary = place?.structuredFormat?.secondaryText?.text?.trim() ?? "";
+  if (!main) return null;
+  // Secondary looks like "Hialeah, FL 33018, USA" — pull state code + ZIP.
+  const match = secondary.match(/,\s*([A-Z]{2})\s+(\d{5})/);
+  const state = match ? findState(match[1]) : undefined;
+  const city = secondary.replace(/,\s*USA$/, "");
+  return {
+    id: place?.placeId ?? `google-${index}`,
+    label: main,
+    secondary: city,
+    address: main,
+    city,
+    state: state?.name ?? "",
+    stateCode: state?.code ?? "",
+  };
+}
+
+async function fetchGoogleSuggestions(
+  query: string,
+  limit: number,
+): Promise<AddressSuggestion[] | null> {
+  const apiKey = process.env.GOOGLE_PLACES_API_KEY;
+  if (!apiKey) return null;
+  const response = await fetch(
+    "https://places.googleapis.com/v1/places:autocomplete",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+      },
+      body: JSON.stringify({
+        input: query,
+        includedRegionCodes: ["us"],
+        includedPrimaryTypes: ["street_address", "premise", "subpremise"],
+        languageCode: "en",
+      }),
+      signal: AbortSignal.timeout(5000),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Google Places responded ${response.status}`);
+  }
+  const payload = (await response.json()) as {
+    suggestions?: GooglePlacePrediction[];
+  };
+  const seen = new Set<string>();
+  const results: AddressSuggestion[] = [];
+  for (const [index, prediction] of (payload.suggestions ?? []).entries()) {
+    const suggestion = buildGoogleSuggestion(prediction, index);
+    if (!suggestion) continue;
+    const key = `${suggestion.label}|${suggestion.city}`.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    results.push(suggestion);
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
 async function fetchSuggestions(
+  query: string,
+  limit: number,
+): Promise<AddressSuggestion[]> {
+  // Google Places primary (best US house-number coverage, 10k free
+  // autocomplete requests/month); Photon fallback when no key is
+  // configured or Google fails/empties.
+  try {
+    const google = await fetchGoogleSuggestions(query, limit);
+    if (google && google.length > 0) return google;
+  } catch (error) {
+    console.warn("Google Places lookup failed, falling back:", error);
+  }
+  return fetchPhotonSuggestions(query, limit);
+}
+
+async function fetchPhotonSuggestions(
   query: string,
   limit: number,
 ): Promise<AddressSuggestion[]> {
@@ -79,12 +173,22 @@ async function fetchSuggestions(
   url.searchParams.set("limit", String(limit));
   url.searchParams.set("lang", "en");
 
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": "TheNextHomeEdit/1.0 (personal house-hunting app)",
-    },
-    signal: AbortSignal.timeout(8000),
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: {
+        "User-Agent": "TheNextHomeEdit/1.0 (personal house-hunting app)",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    response = await fetch(url, {
+      headers: {
+        "User-Agent": "TheNextHomeEdit/1.0 (personal house-hunting app)",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+  }
 
   if (!response.ok) {
     throw new Error(`Photon responded ${response.status}`);

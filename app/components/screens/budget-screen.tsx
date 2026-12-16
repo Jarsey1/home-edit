@@ -720,7 +720,7 @@ export function BudgetScreen({
                 <label key={key} className="block">
                   <span className="text-[9px] text-cream/80">{label}</span>
                   <input
-                    value={String(inputs[key])}
+                    value={String(Math.round(inputs[key] * 100) / 100)}
                     onChange={(event) => {
                       const parsed = Number(event.target.value);
                       if (!Number.isFinite(parsed) || parsed < 0) return;

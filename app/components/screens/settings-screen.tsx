@@ -33,10 +33,29 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  const provider = user?.app_metadata?.provider ?? "email";
-  const hasEmailIdentity =
-    provider === "email" ||
-    (user?.identities ?? []).some((identity) => identity.provider === "email");
+  // app_metadata.provider can lag the actual identity (e.g. an account
+  // created with email, later signed in with Google). Trust identities.
+  const identityProviders = Array.from(
+    new Set(
+      (user?.identities ?? [])
+        .map((identity) => identity.provider)
+        .filter(Boolean),
+    ),
+  );
+  const providers =
+    identityProviders.length > 0
+      ? identityProviders
+      : [user?.app_metadata?.provider ?? "email"];
+  const hasEmailIdentity = providers.includes("email");
+  const providerLabel = providers
+    .map((provider) =>
+      provider === "google"
+        ? "Google"
+        : provider === "email"
+          ? t("settings.emailProvider")
+          : provider,
+    )
+    .join(" · ");
 
   async function saveDisplayName() {
     const result = await updateDisplayName(displayName);
@@ -69,8 +88,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     onBack();
   }
 
-  const privacyUrl = process.env.NEXT_PUBLIC_PRIVACY_URL;
-  const termsUrl = process.env.NEXT_PUBLIC_TERMS_URL;
+  const privacyUrl = process.env.NEXT_PUBLIC_PRIVACY_URL || "/privacy";
+  const termsUrl = process.env.NEXT_PUBLIC_TERMS_URL || "/terms";
   const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
 
   return (
@@ -141,7 +160,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               <p className="mt-3 text-[10px] text-muted">
                 {t("settings.provider")}:{" "}
                 <span className="font-medium text-ink">
-                  {provider === "google" ? "Google" : t("settings.emailProvider")}
+                  {providerLabel}
                 </span>
               </p>
             </section>
@@ -222,52 +241,33 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             {t("settings.legal")}
           </p>
           <div className="mt-2 space-y-2 text-[10.5px] leading-4">
-            {privacyUrl ? (
-              <a
+            <a
                 href={privacyUrl}
-                target="_blank"
-                rel="noreferrer"
+                {...(privacyUrl.startsWith("http")
+                  ? { target: "_blank", rel: "noreferrer" }
+                  : {})}
                 className="block text-olive underline decoration-olive/30 underline-offset-2"
               >
                 {t("settings.privacy")}
               </a>
-            ) : (
-              <p className="text-muted">
-                {t("settings.privacy")}: {t("settings.notPublished")}
-              </p>
-            )}
-            {termsUrl ? (
-              <a
+            <a
                 href={termsUrl}
-                target="_blank"
-                rel="noreferrer"
+                {...(termsUrl.startsWith("http")
+                  ? { target: "_blank", rel: "noreferrer" }
+                  : {})}
                 className="block text-olive underline decoration-olive/30 underline-offset-2"
               >
                 {t("settings.terms")}
               </a>
-            ) : (
-              <p className="text-muted">
-                {t("settings.terms")}: {t("settings.notPublished")}
-              </p>
-            )}
-            {supportEmail ? (
+            {supportEmail && (
               <a
                 href={`mailto:${supportEmail}`}
                 className="block text-olive underline decoration-olive/30 underline-offset-2"
               >
                 {t("settings.support")}
               </a>
-            ) : (
-              <p className="text-muted">
-                {t("settings.support")}: {t("settings.notPublished")}
-              </p>
             )}
           </div>
-          {(!privacyUrl || !termsUrl || !supportEmail) && (
-            <p className="mt-3 rounded-xl bg-gold/10 px-3 py-2 text-[9.5px] leading-4 text-[#6b5535]">
-              {t("settings.launchBlocker")}
-            </p>
-          )}
         </section>
       </div>
 
