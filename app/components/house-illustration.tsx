@@ -1,9 +1,14 @@
 "use client";
 
+import { useId } from "react";
 import { useI18n } from "../lib/i18n";
 
 export function HouseIllustration({ className }: { className?: string }) {
   const { t } = useI18n();
+  // Unique gradient ids per instance: duplicate ids across mounted
+  // illustrations can make fills resolve to a hidden SVG and render blank.
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const id = (name: string) => `${name}-${uid}`;
 
   return (
     <svg
@@ -14,36 +19,36 @@ export function HouseIllustration({ className }: { className?: string }) {
       className={className}
     >
       <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={id("sky")} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#afc3d6" />
           <stop offset="60%" stopColor="#d9ddd8" />
           <stop offset="100%" stopColor="#efe7d8" />
         </linearGradient>
-        <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={id("wall")} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#f8f3e9" />
           <stop offset="100%" stopColor="#e4dac8" />
         </linearGradient>
-        <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={id("glass")} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#5d6b59" />
           <stop offset="55%" stopColor="#3c4a38" />
           <stop offset="100%" stopColor="#26311f" />
         </linearGradient>
-        <linearGradient id="pool" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={id("pool")} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#b7cbc9" />
           <stop offset="100%" stopColor="#8aa3a0" />
         </linearGradient>
-        <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={id("ground")} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#6f7d63" />
           <stop offset="100%" stopColor="#4c5a43" />
         </linearGradient>
-        <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+        <radialGradient id={id("sunGlow")} cx="0.5" cy="0.5" r="0.5">
           <stop offset="0%" stopColor="#f6e6c3" stopOpacity="0.95" />
           <stop offset="100%" stopColor="#f6e6c3" stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      <rect width="420" height="260" fill="url(#sky)" />
-      <circle cx="318" cy="58" r="62" fill="url(#sunGlow)" />
+      <rect width="420" height="260" fill={`url(#${id("sky")})`} />
+      <circle cx="318" cy="58" r="62" fill={`url(#${id("sunGlow")})`} />
       <circle cx="318" cy="58" r="22" fill="#f4e4c2" opacity="0.85" />
 
       {/* distant greenery */}
@@ -61,17 +66,17 @@ export function HouseIllustration({ className }: { className?: string }) {
       {/* back volume */}
       <rect x="58" y="96" width="126" height="91" fill="#ddd2bf" />
       <rect x="58" y="96" width="126" height="4" fill="#3a4936" opacity="0.75" />
-      <rect x="72" y="112" width="42" height="44" fill="url(#glass)" opacity="0.9" />
+      <rect x="72" y="112" width="42" height="44" fill={`url(#${id("glass")})`} opacity="0.9" />
       <path d="M72 112h42v44H72Z" fill="none" stroke="#d9cfbd" strokeWidth="2" opacity="0.65" />
       <path d="M93 112v44" stroke="#d9cfbd" strokeWidth="1.4" opacity="0.55" />
       <path d="M72 134h42" stroke="#d9cfbd" strokeWidth="1.4" opacity="0.55" />
 
       {/* main volume */}
-      <rect x="145" y="79" width="170" height="108" fill="url(#wall)" />
+      <rect x="145" y="79" width="170" height="108" fill={`url(#${id("wall")})`} />
       <rect x="141" y="75" width="178" height="5" rx="1" fill="#3a4936" />
 
       {/* deep eave */}
-      <rect x="182" y="98" width="86" height="74" fill="url(#glass)" />
+      <rect x="182" y="98" width="86" height="74" fill={`url(#${id("glass")})`} />
       <rect x="182" y="98" width="86" height="74" fill="none" stroke="#efe7d8" strokeWidth="2.4" opacity="0.8" />
       <path d="M210.6 98v74M239.3 98v74" stroke="#d7cbb7" strokeWidth="1.8" opacity="0.7" />
       <path d="M182 135h86" stroke="#d7cbb7" strokeWidth="1.8" opacity="0.6" />
@@ -91,13 +96,13 @@ export function HouseIllustration({ className }: { className?: string }) {
       <path d="M345 120v67M349 120v67M353 120v67" stroke="#61705a" strokeWidth="1" opacity="0.5" />
 
       {/* paving */}
-      <rect x="0" y="187" width="420" height="73" fill="url(#ground)" />
+      <rect x="0" y="187" width="420" height="73" fill={`url(#${id("ground")})`} />
       <rect x="0" y="187" width="420" height="5" fill="#c9bea9" opacity="0.7" />
       <path d="M0 207h420M0 229h420M0 249h420" stroke="#3f4b37" strokeWidth="1" opacity="0.35" />
       <path d="M60 187v73M120 187v73M180 187v73M240 187v73M300 187v73M360 187v73" stroke="#3f4b37" strokeWidth="1" opacity="0.2" />
 
       {/* pool */}
-      <path d="M238 204h162c9 0 16 7 16 16v24c0 9-7 16-16 16H238c-9 0-16-7-16-16v-24c0-9 7-16 16-16Z" fill="url(#pool)" />
+      <path d="M238 204h162c9 0 16 7 16 16v24c0 9-7 16-16 16H238c-9 0-16-7-16-16v-24c0-9 7-16 16-16Z" fill={`url(#${id("pool")})`} />
       <path d="M238 204h162c9 0 16 7 16 16v24c0 9-7 16-16 16H238c-9 0-16-7-16-16v-24c0-9 7-16 16-16Z" fill="none" stroke="#efe7d8" strokeWidth="2.5" opacity="0.85" />
       <path d="M228 224c22 7 36-6 58 0s35 7 57 0 33 5 52 0" fill="none" stroke="#e7f0ec" strokeWidth="1.6" opacity="0.55" />
       <path d="M228 236c22 7 36-6 58 0s35 7 57 0 33 5 52 0" fill="none" stroke="#e7f0ec" strokeWidth="1.4" opacity="0.35" />

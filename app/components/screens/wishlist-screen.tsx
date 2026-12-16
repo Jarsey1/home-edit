@@ -810,7 +810,7 @@ export function WishlistScreen({
         {viewMode === "priority" && (
           <>
             <div
-              className="-mx-6 mt-3 flex gap-2 overflow-x-auto px-6 pb-1"
+              className="-mx-6 mt-3 flex scroll-px-6 gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               role="group"
               aria-label={t("wishlist.filterAria")}
             >
@@ -820,7 +820,14 @@ export function WishlistScreen({
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => changeFilter(tab.id)}
+                    onClick={(event) => {
+                      changeFilter(tab.id);
+                      event.currentTarget.scrollIntoView({
+                        behavior: "smooth",
+                        inline: "nearest",
+                        block: "nearest",
+                      });
+                    }}
                     aria-pressed={isActive}
                     className={[
                       "min-h-9 shrink-0 rounded-full border px-3 text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40",
@@ -1157,8 +1164,8 @@ export function WishlistScreen({
           onClick={onBrowseHomes}
           className="relative mt-5 block h-32 w-full overflow-hidden rounded-[24px] border border-line text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40"
         >
-          <HouseIllustration className="h-full w-full" />
-          <div className="absolute inset-0 bg-gradient-to-t from-olive-deep/90 via-olive-deep/35 to-transparent" />
+          <HouseIllustration className="absolute inset-0 h-full w-full" />
+          <div className="absolute inset-0 bg-gradient-to-t from-olive-deep/80 via-olive-deep/20 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
             <div>
               <p className="font-serif text-[19px] leading-tight text-cream">
