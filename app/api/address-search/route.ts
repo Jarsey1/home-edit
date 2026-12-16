@@ -70,7 +70,96 @@ function matchesState(suggestion: AddressSuggestion, state: UsState) {
   );
 }
 
+type GeoapifyFeature = {
+  properties?: {
+    housenumber?: string;
+    street?: string;
+    postcode?: string;
+    city?: string;
+    state?: string;
+    state_code?: string;
+    country?: string;
+    country_code?: string;
+    place_id?: string;
+    formatted?: string;
+    address_line1?: string;
+  };
+};
+
+function buildGeoapifySuggestion(
+  feature: GeoapifyFeature,
+  index: number,
+): AddressSuggestion | null {
+  const props = feature.properties ?? {};
+  const streetLine =
+    [props.housenumber, props.street].filter(Boolean).join(" ").trim() ||
+    props.address_line1?.trim() ||
+    "";
+  if (!streetLine) return null;
+  const region = [props.state, props.postcode].filter(Boolean).join(" ");
+  const city = [props.city, region].filter(Boolean).join(", ");
+  const state = props.state_code
+    ? findState(props.state_code)
+    : findStateByName(props.state ?? "");
+  return {
+    id: props.place_id ?? `geoapify-${index}`,
+    label: streetLine,
+    secondary: city,
+    address: streetLine,
+    city,
+    state: props.state ?? "",
+    stateCode: state?.code ?? props.state_code ?? "",
+  };
+}
+
+async function fetchGeoapifySuggestions(
+  query: string,
+  limit: number,
+): Promise<AddressSuggestion[] | null> {
+  const apiKey = process.env.GEOAPIFY_API_KEY;
+  if (!apiKey) return null;
+  const url = new URL("https://api.geoapify.com/v1/geocode/autocomplete");
+  url.searchParams.set("text", query);
+  url.searchParams.set("limit", String(limit));
+  url.searchParams.set("lang", "en");
+  url.searchParams.set("filter", "countrycode:us");
+  url.searchParams.set("apiKey", apiKey);
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) {
+    throw new Error(`Geoapify responded ${response.status}`);
+  }
+  const payload = (await response.json()) as { features?: GeoapifyFeature[] };
+  const seen = new Set<string>();
+  const results: AddressSuggestion[] = [];
+  for (const [index, feature] of (payload.features ?? []).entries()) {
+    const suggestion = buildGeoapifySuggestion(feature, index);
+    if (!suggestion) continue;
+    const key = `${suggestion.label}|${suggestion.city}`.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    results.push(suggestion);
+  }
+  return results;
+}
+
 async function fetchSuggestions(
+  query: string,
+  limit: number,
+): Promise<AddressSuggestion[]> {
+  // Geoapify primary (OSM + OpenAddresses, reliable house numbers);
+  // Photon fallback when no key is configured or Geoapify fails/empties.
+  try {
+    const geoapify = await fetchGeoapifySuggestions(query, limit);
+    if (geoapify && geoapify.length > 0) return geoapify;
+  } catch (error) {
+    console.warn("Geoapify address lookup failed, falling back:", error);
+  }
+  return fetchPhotonSuggestions(query, limit);
+}
+
+async function fetchPhotonSuggestions(
   query: string,
   limit: number,
 ): Promise<AddressSuggestion[]> {
@@ -79,12 +168,22 @@ async function fetchSuggestions(
   url.searchParams.set("limit", String(limit));
   url.searchParams.set("lang", "en");
 
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": "TheNextHomeEdit/1.0 (personal house-hunting app)",
-    },
-    signal: AbortSignal.timeout(8000),
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: {
+        "User-Agent": "TheNextHomeEdit/1.0 (personal house-hunting app)",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    response = await fetch(url, {
+      headers: {
+        "User-Agent": "TheNextHomeEdit/1.0 (personal house-hunting app)",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+  }
 
   if (!response.ok) {
     throw new Error(`Photon responded ${response.status}`);
