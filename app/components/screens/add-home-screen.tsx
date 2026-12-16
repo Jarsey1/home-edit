@@ -1023,7 +1023,7 @@ export function AddHomeScreen({
             </div>
 
             <div className="mt-4">
-              <PhotoInput value={photo} onChange={setPhoto} />
+              <PhotoInput value={photo} onChange={setPhoto} address={address} city={city} />
             </div>
 
             <div className="mt-3">

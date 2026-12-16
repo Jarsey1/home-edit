@@ -759,6 +759,8 @@ export const en = {
   "property.photoUpload": "Property photo",
   "property.photoHint": "JPG, PNG or iPhone photo. Compressed on this device and stored privately in your account.",
   "property.removePhoto": "Remove photo",
+  "property.streetPhotoCaption":
+    "Street photo found automatically — upload your own to replace it.",
   "property.photoError": "Could not use that image. Choose a JPG, PNG or iPhone photo under 15 MB.",
   "property.shareCopied": "Link copied",
   "property.shareUnavailable": "This home has no listing link to share.",
@@ -1860,6 +1862,8 @@ const es: Record<TranslationKey, string> = {
   "property.photoHint":
     "JPG, PNG o foto de iPhone. Se comprimen en este dispositivo y se guardan de forma privada en tu cuenta.",
   "property.removePhoto": "Quitar foto",
+  "property.streetPhotoCaption":
+    "Foto de la calle encontrada automáticamente — sube la tuya para reemplazarla.",
   "property.photoError": "No se pudo usar esa imagen. Elige un JPG, PNG o foto de iPhone menor de 15 MB.",
   "property.shareCopied": "Enlace copiado",
   "property.shareUnavailable": "Esta casa no tiene un enlace para compartir.",

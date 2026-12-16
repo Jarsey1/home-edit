@@ -1,24 +1,70 @@
 "use client";
 
-import { useId, useRef, useState, type ChangeEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 import { compressImageFile } from "../lib/image";
 import { useI18n } from "../lib/i18n";
+import { streetViewPreviewSrc } from "../lib/street-view";
 import { UploadIcon, XIcon } from "./icons";
+
+/** Wait for the address to settle before spending a Street View lookup. */
+const PREVIEW_DEBOUNCE_MS = 600;
 
 export function PhotoInput({
   value,
   onChange,
   label,
+  address,
+  city,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
   label?: string;
+  /** When set and no photo is uploaded, preview the Street View photo. */
+  address?: string;
+  city?: string;
 }) {
   const { t } = useI18n();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Street View preview: debounced so typing an address does not burn
+  // quota, and only for addresses that look complete. The image is
+  // display-only — it is never stored as the photo value. Removing an
+  // uploaded photo returns to this preview (browser-cached).
+  const candidateSrc = streetViewPreviewSrc(address, city);
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null);
+  const [previewState, setPreviewState] = useState<{
+    src: string;
+    status: "loaded" | "failed";
+  } | null>(null);
+
+  useEffect(() => {
+    if (!candidateSrc || candidateSrc === previewSrc) return;
+    const timer = setTimeout(
+      () => setPreviewSrc(candidateSrc),
+      PREVIEW_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [candidateSrc, previewSrc]);
+
+  const activeSrc =
+    previewSrc !== null && previewSrc === candidateSrc ? previewSrc : null;
+  const streetLoaded =
+    activeSrc !== null &&
+    previewState?.src === activeSrc &&
+    previewState.status === "loaded";
+  const streetFailed =
+    activeSrc !== null &&
+    previewState?.src === activeSrc &&
+    previewState.status === "failed";
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -43,16 +89,41 @@ export function PhotoInput({
       </p>
 
       <div className="mt-2 flex items-center gap-3">
-        <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-parchment">
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={busy}
+          aria-label={t("common.change")}
+          className="relative h-20 w-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-parchment focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40 disabled:opacity-60"
+        >
           {value ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={value} alt="" className="h-full w-full object-cover" />
           ) : (
-            <span className="flex h-full w-full items-center justify-center text-muted">
-              <UploadIcon className="h-6 w-6" />
-            </span>
+            <>
+              <span className="flex h-full w-full items-center justify-center text-muted">
+                <UploadIcon className="h-6 w-6" />
+              </span>
+              {activeSrc && !streetFailed ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={activeSrc}
+                  alt=""
+                  onLoad={() =>
+                    setPreviewState({ src: activeSrc, status: "loaded" })
+                  }
+                  onError={() =>
+                    setPreviewState({ src: activeSrc, status: "failed" })
+                  }
+                  className={[
+                    "absolute inset-0 h-full w-full object-cover transition-opacity duration-300",
+                    streetLoaded ? "opacity-100" : "opacity-0",
+                  ].join(" ")}
+                />
+              ) : null}
+            </>
           )}
-        </div>
+        </button>
 
         <div className="min-w-0 flex-1">
           <input
@@ -85,7 +156,9 @@ export function PhotoInput({
             )}
           </div>
           <p className="mt-1.5 text-[10px] leading-4 text-muted">
-            {t("property.photoHint")}
+            {!value && streetLoaded
+              ? t("property.streetPhotoCaption")
+              : t("property.photoHint")}
           </p>
           {error && <p className="mt-1 text-[10px] text-gold">{error}</p>}
         </div>

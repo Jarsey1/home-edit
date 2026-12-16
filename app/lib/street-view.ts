@@ -37,6 +37,34 @@ export function normalizeAddress(address: string, city?: string): string {
     .toLowerCase();
 }
 
+/**
+ * Whether an address looks complete enough to spend a Street View
+ * lookup on: a street number followed by a street name, e.g.
+ * "3685 W 85th Path". Partial typing ("3685", "3685 W") returns
+ * false so the Add Home preview does not burn quota mid-keystroke.
+ */
+export function isCompleteStreetAddress(address: string | undefined): boolean {
+  const trimmed = (address ?? "").trim().replace(/\s+/g, " ");
+  if (trimmed.length < 8) return false;
+  // Street number (optionally with a unit letter, e.g. "123A") plus at
+  // least two more tokens: a direction/name and a suffix or name word.
+  return /^\d{1,6}[a-z]?\s+\S+\s+\S+/i.test(trimmed);
+}
+
+/**
+ * Preview image URL for the photo picker, or null when the address is
+ * not complete enough yet. Callers debounce before using the result.
+ */
+export function streetViewPreviewSrc(
+  address: string | undefined,
+  city?: string,
+): string | null {
+  if (!isCompleteStreetAddress(address)) return null;
+  const params = new URLSearchParams({ address: address!.trim() });
+  if (city?.trim()) params.set("city", city.trim());
+  return `/api/street-view?${params.toString()}`;
+}
+
 /** UTC day key, e.g. "2026-12-16", for the daily counter. */
 export function utcDayKey(now: Date): string {
   return now.toISOString().slice(0, 10);

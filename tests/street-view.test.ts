@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DailyCap,
   IpRateLimiter,
+  isCompleteStreetAddress,
+  streetViewPreviewSrc,
   normalizeAddress,
   parseDailyCap,
   streetViewEnabled,
@@ -71,5 +73,34 @@ describe("IpRateLimiter", () => {
 describe("utcDayKey", () => {
   it("formats the UTC date", () => {
     expect(utcDayKey(new Date("2026-12-16T23:59:59Z"))).toBe("2026-12-16");
+  });
+});
+
+describe("isCompleteStreetAddress", () => {
+  it("accepts a street number plus street name", () => {
+    expect(isCompleteStreetAddress("3685 W 85th Path")).toBe(true);
+    expect(isCompleteStreetAddress("123 Test St")).toBe(true);
+    expect(isCompleteStreetAddress("123A Main Street")).toBe(true);
+  });
+
+  it("rejects partial typing and non-addresses", () => {
+    expect(isCompleteStreetAddress(undefined)).toBe(false);
+    expect(isCompleteStreetAddress("")).toBe(false);
+    expect(isCompleteStreetAddress("3685")).toBe(false);
+    expect(isCompleteStreetAddress("3685 W")).toBe(false);
+    expect(isCompleteStreetAddress("Hialeah, FL")).toBe(false);
+  });
+});
+
+describe("streetViewPreviewSrc", () => {
+  it("builds the proxy URL only for complete addresses", () => {
+    expect(streetViewPreviewSrc("3685 W 85th Path", "Hialeah, FL")).toBe(
+      "/api/street-view?address=3685+W+85th+Path&city=Hialeah%2C+FL",
+    );
+    expect(streetViewPreviewSrc("3685 W 85th Path")).toBe(
+      "/api/street-view?address=3685+W+85th+Path",
+    );
+    expect(streetViewPreviewSrc("3685 W", "Hialeah")).toBeNull();
+    expect(streetViewPreviewSrc(undefined)).toBeNull();
   });
 });
