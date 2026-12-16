@@ -159,3 +159,22 @@ describe("budget calculations", () => {
     expect(property.price).toBe(850_000);
   });
 });
+
+describe("stress-test findings", () => {
+  it("clamps absurd rate/term so monthly P&I is never NaN", () => {
+    const normalized = normalizeBudgetInputs({ rate: 1000, termYears: 100 });
+    expect(normalized.rate).toBe(30);
+    expect(normalized.termYears).toBe(50);
+    const monthly = monthlyPrincipalAndInterest(300_000, 1000, 100);
+    expect(Number.isFinite(monthly)).toBe(true);
+    expect(monthly).toBeGreaterThan(0);
+    const budget = calculateBudget({
+      ...DEFAULT_BUDGET_INPUTS,
+      price: 400_000,
+      rate: 1000,
+      termYears: 100,
+    });
+    expect(Number.isFinite(budget.monthlyPrincipalInterest)).toBe(true);
+    expect(Number.isFinite(budget.totalMonthly)).toBe(true);
+  });
+});

@@ -64,16 +64,17 @@ export function monthlyPrincipalAndInterest(
   const principal = Math.max(0, Number.isFinite(loanAmount) ? loanAmount : 0);
   if (principal === 0) return 0;
 
-  const payments = Math.round(termYears * 12);
+  const payments = Math.round(clamp(termYears, 0, 50) * 12);
   if (!Number.isFinite(payments) || payments <= 0) return 0;
 
-  const monthlyRate = annualRatePercent / 100 / 12;
+  const monthlyRate = clamp(annualRatePercent, 0, 30) / 100 / 12;
   if (!Number.isFinite(monthlyRate) || monthlyRate <= 0) {
     return principal / payments;
   }
 
   const factor = Math.pow(1 + monthlyRate, payments);
-  return (principal * monthlyRate * factor) / (factor - 1);
+  const result = (principal * monthlyRate * factor) / (factor - 1);
+  return Number.isFinite(result) ? result : principal * monthlyRate;
 }
 
 export function normalizeBudgetInputs(inputs: Partial<BudgetInputs>): BudgetInputs {
@@ -87,8 +88,8 @@ export function normalizeBudgetInputs(inputs: Partial<BudgetInputs>): BudgetInpu
     price: roundCurrency(price),
     downPercent,
     downAmount: roundCurrency(downAmount),
-    rate: Math.max(0, merged.rate),
-    termYears: Math.max(0, merged.termYears),
+    rate: clamp(merged.rate, 0, 30),
+    termYears: merged.termYears > 0 ? clamp(merged.termYears, 1, 50) : 0,
     annualTaxes: roundCurrency(Math.max(0, merged.annualTaxes)),
     annualInsurance: roundCurrency(Math.max(0, merged.annualInsurance)),
     monthlyHoa: roundCurrency(Math.max(0, merged.monthlyHoa)),

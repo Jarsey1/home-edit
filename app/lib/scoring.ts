@@ -110,9 +110,10 @@ export function requirementWeight(
     Number.isFinite(requirement.weight) &&
     requirement.weight >= 0
   ) {
-    return requirement.weight;
+    return Math.min(100, requirement.weight);
   }
-  return weights[requirement.importance] ?? 0;
+  const fallback = weights[requirement.importance] ?? 0;
+  return Number.isFinite(fallback) ? Math.min(100, Math.max(0, fallback)) : 0;
 }
 
 function normalize(value: FactValue): string {
@@ -229,8 +230,14 @@ export function evaluateRequirement(
     if (excluded.length === 0) return "unknown";
     const actualText = normalize(actual);
     if (!actualText) return "unknown";
-    // `met` means the excluded condition is present.
-    return excluded.some((entry) => actualText.includes(entry)) ? "met" : "not-met";
+    const present = excluded.some((entry) => actualText.includes(entry));
+    // Dealbreakers: `met` means the excluded condition is present (and
+    // disqualifies). Must/nice: `met` means the requirement is satisfied,
+    // i.e. the excluded value is absent.
+    if (requirement.importance === "dealbreaker") {
+      return present ? "met" : "not-met";
+    }
+    return present ? "not-met" : "met";
   }
 
   return "unknown";
@@ -301,7 +308,9 @@ export function scoreRequirements(
       entry.requirement.importance !== "dealbreaker" &&
       entry.requirement.importance !== "ignore",
   );
-  const mustEvaluations = weighted.filter(
+  // Zero-weight must-haves still count in must lists/status and block a
+  // winner when missing/unknown; they just contribute 0 to the score.
+  const mustEvaluations = evaluations.filter(
     (entry) => entry.requirement.importance === "must",
   );
   const dealbreakerEvaluations = evaluations.filter(
@@ -384,6 +393,8 @@ export type ComparisonCandidate = {
 
 export type ComparisonSummary = {
   highestScore: ComparisonCandidate | null;
+  /** Homes tied for highest (same score/coverage/cost); empty unless >1. */
+  tiedHighest: ComparisonCandidate[];
   lowestCost: ComparisonCandidate | null;
   mostMustHaves: ComparisonCandidate | null;
   disqualified: ComparisonCandidate[];
@@ -407,16 +418,31 @@ export function buildComparisonSummary(
     (candidate) =>
       candidate.score.coverage >= 50 &&
       candidate.score.mustUnknown.length === 0 &&
-      candidate.score.mustMissing.length === 0,
+      candidate.score.mustMissing.length === 0 &&
+      candidate.score.dealbreakersUnknown.length === 0,
   );
 
-  const highestScore = [...recommendable].sort(
+  const ranked = [...recommendable].sort(
     (a, b) =>
       (b.score.score ?? -1) - (a.score.score ?? -1) ||
       b.score.coverage - a.score.coverage ||
       (a.monthlyCost ?? Number.POSITIVE_INFINITY) -
-        (b.monthlyCost ?? Number.POSITIVE_INFINITY),
-  )[0] ?? null;
+        (b.monthlyCost ?? Number.POSITIVE_INFINITY) ||
+      a.address.localeCompare(b.address) ||
+      a.id.localeCompare(b.id),
+  );
+  const top = ranked[0] ?? null;
+  const tiedGroup = top
+    ? ranked.filter(
+        (candidate) =>
+          candidate.score.score === top.score.score &&
+          candidate.score.coverage === top.score.coverage &&
+          (candidate.monthlyCost ?? Number.POSITIVE_INFINITY) ===
+            (top.monthlyCost ?? Number.POSITIVE_INFINITY),
+      )
+    : [];
+  const tiedHighest = tiedGroup.length > 1 ? tiedGroup : [];
+  const highestScore = tiedHighest.length > 0 ? null : top;
 
   const lowestCost = [...eligible]
     .filter((candidate) => candidate.monthlyCost !== null)
@@ -434,6 +460,7 @@ export function buildComparisonSummary(
 
   return {
     highestScore,
+    tiedHighest,
     lowestCost,
     mostMustHaves,
     disqualified: candidates.filter((candidate) => candidate.score.disqualified),

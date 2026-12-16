@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scoreRequirements } from "../app/lib/scoring";
+import { evaluateRequirement, requirementWeight, scoreRequirements } from "../app/lib/scoring";
 import {
   createRequirement,
   defaultRequirements,
@@ -19,6 +19,7 @@ function requirement(
     type?: WishlistRequirement["type"];
     expected?: RequirementValue;
     configured?: boolean;
+    weight?: number | null;
   } = {},
 ): WishlistRequirement {
   return createRequirement({
@@ -31,6 +32,7 @@ function requirement(
     expectedValue: options.expected ?? true,
     importance,
     configured: options.configured ?? true,
+    weight: options.weight ?? null,
   });
 }
 
@@ -312,5 +314,62 @@ describe("wishlist acceptance scenario", () => {
     ]);
     expect(result.mustMissing).toHaveLength(0);
     expect(result.coverage).toBe(100);
+  });
+});
+
+describe("stress-test findings", () => {
+  it("zero-weight must-have stays visible and blocks meets-all-must", () => {
+    const result = scoreRequirements(
+      [
+        requirement("beds", "must", "beds", { type: "min", expected: 4, weight: 0 }),
+        requirement("pool", "nice", "pool"),
+      ],
+      { beds: 2, pool: true },
+    );
+    expect(result.score).toBe(100);
+    expect(result.mustTotal).toBe(1);
+    expect(result.mustMissing.map((r) => r.id)).toEqual(["beds"]);
+    expect(result.status).toBe("missing-must");
+  });
+
+  it("exclude scores absent=met for nice/must, present=met for dealbreaker", () => {
+    const nice = requirement("flood", "nice", "floodZone", {
+      type: "exclude",
+      expected: "AE",
+    });
+    expect(evaluateRequirement(nice, { floodZone: "X" })).toBe("met");
+    expect(evaluateRequirement(nice, { floodZone: "AE" })).toBe("not-met");
+    expect(scoreRequirements([nice], { floodZone: "X" }).score).toBe(100);
+    expect(scoreRequirements([nice], { floodZone: "AE" }).score).toBe(0);
+
+    const mustCity = requirement("city", "must", "excludedCity", {
+      type: "exclude",
+      expected: "Davie",
+    });
+    expect(evaluateRequirement(mustCity, { excludedCity: "Hialeah, FL" })).toBe("met");
+    expect(evaluateRequirement(mustCity, { excludedCity: "Davie, FL" })).toBe("not-met");
+
+    const breaker = requirement("city-b", "dealbreaker", "excludedCity", {
+      type: "exclude",
+      expected: "Davie",
+    });
+    expect(evaluateRequirement(breaker, { excludedCity: "Davie, FL" })).toBe("met");
+    expect(scoreRequirements([breaker], { excludedCity: "Davie, FL" }).disqualified).toBe(true);
+    expect(scoreRequirements([breaker], { excludedCity: "Hialeah, FL" }).disqualified).toBe(false);
+  });
+
+  it("clamps absurd custom weights so score/coverage stay finite", () => {
+    expect(requirementWeight({ importance: "must", weight: 1e308 })).toBe(100);
+    const result = scoreRequirements(
+      [
+        requirement("a", "must", "a", { weight: 1e308 }),
+        requirement("b", "must", "b", { weight: 1e308 }),
+      ],
+      { a: true, b: false },
+    );
+    expect(result.totalWeight).toBe(200);
+    expect(result.score).toBe(50);
+    expect(result.coverage).toBe(100);
+    expect(Number.isFinite(result.coverage)).toBe(true);
   });
 });

@@ -143,7 +143,11 @@ export function RequirementEditor({
       expectedValue = text;
     }
 
-    const parsedWeight = weight.trim() === "" ? null : Number(weight);
+    const rawWeight = weight.trim() === "" ? null : Number(weight);
+    const parsedWeight =
+      rawWeight !== null && Number.isFinite(rawWeight)
+        ? Math.min(100, Math.max(importance === "must" ? 1 : 0, rawWeight))
+        : null;
     const finalFeatureKey = isCustom
       ? requirement?.featureKey.startsWith("custom:")
         ? requirement.featureKey
@@ -158,10 +162,7 @@ export function RequirementEditor({
         type,
         expectedValue,
         importance,
-        weight:
-          parsedWeight !== null && Number.isFinite(parsedWeight) && parsedWeight >= 0
-            ? parsedWeight
-            : null,
+        weight: parsedWeight,
         configured,
         custom: isCustom,
       });
@@ -174,10 +175,7 @@ export function RequirementEditor({
         type,
         expectedValue,
         importance,
-        weight:
-          parsedWeight !== null && Number.isFinite(parsedWeight) && parsedWeight >= 0
-            ? parsedWeight
-            : null,
+        weight: parsedWeight,
         configured,
         custom: isCustom,
       });
@@ -465,6 +463,9 @@ export function RequirementEditor({
               value={weight}
               onChange={(event) => setWeight(event.target.value)}
               inputMode="decimal"
+              type="number"
+              min={importance === "must" ? 1 : 0}
+              max={100}
               placeholder={
                 importance === "must"
                   ? "5"
