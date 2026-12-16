@@ -20,6 +20,7 @@ import type { ScoreResult } from "../../lib/scoring";
 import { PropertyPhoto } from "../property-photo";
 import { BackButton } from "../back-button";
 import { Sheet } from "../sheet";
+import { RemoveHomeDialog } from "../remove-home-dialog";
 import {
   CalendarIcon,
   CheckIcon,
@@ -753,33 +754,15 @@ export function PropertyScreen({
         )}
       </Sheet>
 
-      <Sheet
+      <RemoveHomeDialog
         open={confirmDelete}
         title={t("property.deleteTitle", { address: home.address })}
-        onClose={() => setConfirmDelete(false)}
-        footer={
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(false)}
-              className="min-h-11 flex-1 rounded-full border border-line bg-white/70 text-[12px] font-medium text-ink transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/30"
-            >
-              {t("property.keepHome")}
-            </button>
-            <button
-              type="button"
-              onClick={confirmRemove}
-              className="min-h-11 flex-1 rounded-full bg-clay text-[12px] font-medium text-cream transition-colors hover:bg-clay/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay/40"
-            >
-              {t("common.remove")}
-            </button>
-          </div>
-        }
-      >
-        <p className="text-[12px] leading-5 text-muted">
-          {t("property.deleteBody")}
-        </p>
-      </Sheet>
+        body={t("property.deleteBody")}
+        keepLabel={t("property.keepHome")}
+        removeLabel={t("common.remove")}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={confirmRemove}
+      />
     </div>
   );
 }
