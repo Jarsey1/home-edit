@@ -8,8 +8,6 @@ import {
   BudgetIcon,
   CalendarIcon,
   ChevronRightIcon,
-  DocumentIcon,
-  HeartIcon,
   HomesIcon,
   MapPinIcon,
   SettingsIcon,
@@ -20,8 +18,7 @@ type Row = {
   label: string;
   detail: string;
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
-  onClick?: () => void;
-  badge?: string;
+  onClick: () => void;
 };
 
 function formatBuildTime(value: string, locale: "en" | "es") {
@@ -152,12 +149,6 @@ export function MoreScreen({
       onClick: onOpenHomes,
     },
     {
-      label: t("more.wishlist"),
-      detail: t("more.wishlistDetail"),
-      Icon: HeartIcon,
-      onClick: onOpenWishlist,
-    },
-    {
       label: t("more.tourNotes"),
       detail: t("more.tourNotesDetail"),
       Icon: CalendarIcon,
@@ -181,12 +172,6 @@ export function MoreScreen({
       onClick: onOpenCities,
     },
     {
-      label: t("more.settings"),
-      detail: t("more.settingsDetail"),
-      Icon: SettingsIcon,
-      onClick: onOpenSettings,
-    },
-    {
       label: t("more.budget"),
       detail: t("more.budgetDetail"),
       Icon: BudgetIcon,
@@ -200,14 +185,6 @@ export function MoreScreen({
     },
   ];
 
-  const soonRows: Row[] = [
-    {
-      label: t("more.documents"),
-      detail: t("more.documentsDetail"),
-      Icon: DocumentIcon,
-      badge: t("more.soon"),
-    },
-  ];
 
   const languageOptions = [
     { id: "en" as const, label: t("more.english") },
@@ -508,8 +485,26 @@ export function MoreScreen({
           </p>
         </div>
 
-        <RowGroup title={t("more.yourSearch")} rows={searchRows} />
-        <RowGroup title={t("more.comingSoon")} rows={soonRows} />
+        <TileGrid title={t("more.yourSearch")} tiles={searchRows} />
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-[18px] border border-line bg-white/50 px-4 py-2.5 text-left transition-colors hover:bg-parchment/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/30"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-parchment text-olive">
+            <SettingsIcon className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[12px] font-medium text-ink">
+              {t("more.settings")}
+            </span>
+            <span className="block truncate text-[10px] text-muted">
+              {t("more.settingsDetail")}
+            </span>
+          </span>
+          <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" />
+        </button>
 
         <section className="mt-7">
           <h2 className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
@@ -591,68 +586,34 @@ function GoogleMark() {
   );
 }
 
-function RowGroup({ title, rows }: { title: string; rows: Row[] }) {
+function TileGrid({ title, tiles }: { title: string; tiles: Row[] }) {
   return (
     <section className="mt-7">
       <h2 className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
         {title}
       </h2>
 
-      <div className="mt-3 overflow-hidden rounded-[22px] border border-line bg-white/50">
-        {rows.map(({ label, detail, Icon, onClick, badge }, index) => {
-          const content = (
-            <>
-              <span
-                className={[
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-                  onClick ? "bg-parchment text-olive" : "bg-sand/60 text-muted",
-                ].join(" ")}
-              >
-                <Icon className="h-[17px] w-[17px]" />
+      <div className="mt-3 grid grid-cols-2 gap-2.5">
+        {tiles.map(({ label, detail, Icon, onClick }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={onClick}
+            className="flex min-h-[104px] flex-col items-start gap-2 rounded-[20px] border border-line bg-white/50 p-3.5 text-left transition-colors hover:bg-parchment/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/30"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-parchment text-olive">
+              <Icon className="h-[17px] w-[17px]" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[12px] font-medium leading-tight text-ink">
+                {label}
               </span>
-
-              <span className="min-w-0 flex-1">
-                <span className="block text-[12px] font-medium text-ink">
-                  {label}
-                </span>
-                <span className="mt-0.5 block truncate text-[10px] text-muted">
-                  {detail}
-                </span>
+              <span className="mt-1 block text-[10px] leading-4 text-muted">
+                {detail}
               </span>
-
-              {badge ? (
-                <span className="shrink-0 rounded-full bg-parchment px-2 py-1 text-[9px] uppercase tracking-[0.1em] text-muted">
-                  {badge}
-                </span>
-              ) : (
-                <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" />
-              )}
-            </>
-          );
-
-          const classes = [
-            "flex w-full items-center gap-3 px-4 py-3.5 text-left",
-            index > 0 ? "border-t border-line/70" : "",
-          ].join(" ");
-
-          return onClick ? (
-            <button
-              key={label}
-              type="button"
-              onClick={onClick}
-              className={[
-                classes,
-                "transition-colors hover:bg-parchment/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-olive/30",
-              ].join(" ")}
-            >
-              {content}
-            </button>
-          ) : (
-            <div key={label} className={classes} aria-disabled="true">
-              {content}
-            </div>
-          );
-        })}
+            </span>
+          </button>
+        ))}
       </div>
     </section>
   );

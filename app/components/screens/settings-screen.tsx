@@ -240,13 +240,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted">
             {t("settings.legal")}
           </p>
-          <div className="mt-2 space-y-2 text-[10.5px] leading-4">
+          <div className="mt-1 text-[10.5px] leading-4">
             <a
                 href={privacyUrl}
                 {...(privacyUrl.startsWith("http")
                   ? { target: "_blank", rel: "noreferrer" }
                   : {})}
-                className="block text-olive underline decoration-olive/30 underline-offset-2"
+                className="-my-1 flex min-h-11 items-center text-olive underline decoration-olive/30 underline-offset-2"
               >
                 {t("settings.privacy")}
               </a>
@@ -255,14 +255,14 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 {...(termsUrl.startsWith("http")
                   ? { target: "_blank", rel: "noreferrer" }
                   : {})}
-                className="block text-olive underline decoration-olive/30 underline-offset-2"
+                className="-my-1 flex min-h-11 items-center text-olive underline decoration-olive/30 underline-offset-2"
               >
                 {t("settings.terms")}
               </a>
             {supportEmail && (
               <a
                 href={`mailto:${supportEmail}`}
-                className="block text-olive underline decoration-olive/30 underline-offset-2"
+                className="-my-1 flex min-h-11 items-center text-olive underline decoration-olive/30 underline-offset-2"
               >
                 {t("settings.support")}
               </a>

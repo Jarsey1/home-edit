@@ -1205,7 +1205,7 @@ export function CompareScreen({
               )}
             </div>
 
-            <div className="mt-4 overflow-x-auto pb-1">
+            <div className="mt-4 overflow-x-auto rounded-[20px] border border-line bg-white/45 px-2 pb-2 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <div style={{ minWidth: 88 + columns * 136 }}>
               <div className="grid" style={gridStyle}>
                 <div className="sticky left-0 z-20 bg-cream/95 backdrop-blur" />

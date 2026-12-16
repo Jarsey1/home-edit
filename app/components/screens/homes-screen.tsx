@@ -84,7 +84,11 @@ export function HomesScreen({
                         {formatPriceOrPending(home.price, locale)}
                         {home.beds > 0 && ` · ${home.beds} ${t("common.beds")}`}
                         {home.baths > 0 && ` · ${home.baths} ${t("common.baths")}`}
-                        {home.sqft > 0 && ` · ${number(home.sqft)} ${t("common.sqft")}`}
+                        {home.sqft > 0 && (
+                          <span className="whitespace-nowrap">
+                            {` · ${number(home.sqft)} ${t("common.sqft")}`}
+                          </span>
+                        )}
                       </span>
                       {score && score.scoreRounded !== null && (
                         <span className="mt-1 inline-block rounded-full bg-olive/10 px-2 py-0.5 text-[9px] font-medium text-olive">

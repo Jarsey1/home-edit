@@ -190,7 +190,7 @@ export function PropertyScreen({
           className="absolute inset-0 h-full w-full"
           filter={!home.photo}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-ink/30 via-transparent to-ink/30" />
+        <div className="absolute inset-0 bg-gradient-to-b from-ink/20 via-transparent to-ink/25" />
 
         <div className="absolute inset-x-0 top-0 flex items-center justify-between px-5 pt-7">
           <BackButton onClick={onBack} label={t("common.goBack")} />
