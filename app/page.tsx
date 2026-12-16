@@ -284,6 +284,9 @@ export default function HomeApp() {
           {tab === "homes" && homesView === "list" && (
             <HomesScreen
               onOpenProperty={openProperty}
+              onEditProperty={(homeId) =>
+                setOverlays([{ type: "edit-home", homeId }])
+              }
               onCompare={openCompare}
               onAddHome={() => setOverlays([{ type: "add-home" }])}
             />
