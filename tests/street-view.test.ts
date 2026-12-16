@@ -6,6 +6,7 @@ import {
   streetViewPreviewSrc,
   normalizeAddress,
   parseDailyCap,
+  photoSourceForMetadataStatus,
   streetViewEnabled,
   utcDayKey,
 } from "../app/lib/street-view";
@@ -102,5 +103,17 @@ describe("streetViewPreviewSrc", () => {
     );
     expect(streetViewPreviewSrc("3685 W", "Hialeah")).toBeNull();
     expect(streetViewPreviewSrc(undefined)).toBeNull();
+  });
+});
+
+describe("photoSourceForMetadataStatus", () => {
+  it("uses Street View when a panorama exists", () => {
+    expect(photoSourceForMetadataStatus("OK")).toBe("streetview");
+  });
+
+  it("falls back to satellite when there is no panorama", () => {
+    expect(photoSourceForMetadataStatus("ZERO_RESULTS")).toBe("satellite");
+    expect(photoSourceForMetadataStatus("NOT_FOUND")).toBe("satellite");
+    expect(photoSourceForMetadataStatus(undefined)).toBe("satellite");
   });
 });
