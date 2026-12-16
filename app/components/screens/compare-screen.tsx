@@ -48,6 +48,7 @@ import {
 } from "../../lib/v2-types";
 import { PropertyPhoto } from "../property-photo";
 import { Sheet } from "../sheet";
+import { RemoveHomeDialog } from "../remove-home-dialog";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -394,10 +395,19 @@ export function CompareScreen({
   );
   const columns = Math.max(entries.length, 1);
   const scrolls = entries.length > 2 || homes.length > 2;
-  const gridStyle: CSSProperties = {
-    gridTemplateColumns: `88px repeat(${columns}, minmax(136px, 1fr))`,
-    minWidth: 88 + columns * 136,
-  };
+  // Two homes must fit a 390px phone without horizontal scrolling:
+  // page px-6 + card px-2 leaves ~326px, so 72px label + two fluid
+  // columns. Three or more keep fixed columns and scroll cleanly.
+  const gridStyle: CSSProperties =
+    columns <= 2
+      ? {
+          gridTemplateColumns: `72px repeat(${columns}, minmax(0, 1fr))`,
+          minWidth: 0,
+        }
+      : {
+          gridTemplateColumns: `72px repeat(${columns}, 132px)`,
+          minWidth: 72 + columns * 132,
+        };
 
   async function activateReady() {
     if (readyDrafts.length === 0 || activateBusy) return;
@@ -914,42 +924,6 @@ export function CompareScreen({
         </p>
       )}
 
-      {pendingRemove && (
-        <div
-          role="alertdialog"
-          aria-label={t("common.removeAddress", {
-            address: pendingRemove.address,
-          })}
-          className="mx-6 mt-4 rounded-2xl border border-line bg-parchment px-4 py-3.5"
-        >
-          <p className="text-[12px] font-medium leading-5 text-ink">
-            {t("compare.removeConfirmTitle", {
-              address: pendingRemove.address,
-            })}
-          </p>
-          <p className="mt-1 text-[10.5px] leading-4 text-muted">
-            {t("compare.removeConfirmBody")}
-          </p>
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => setPendingRemove(null)}
-              className="min-h-10 flex-1 rounded-full border border-line bg-white/70 text-[11px] font-medium text-ink transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/30"
-            >
-              {t("common.keepHome")}
-            </button>
-            <button
-              type="button"
-              onClick={confirmRemove}
-              className="min-h-10 flex-1 rounded-full bg-clay text-[11px] font-medium text-cream transition-colors hover:bg-clay/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay/40"
-            >
-              {t("common.remove")}
-            </button>
-          </div>
-        </div>
-      )}
-
       <div className="px-6 pb-9 pt-5">
         {homes.length === 0 ? (
           <div className="rounded-[20px] border border-line bg-white/45 px-5 py-10 text-center">
@@ -1225,7 +1199,7 @@ export function CompareScreen({
             </div>
 
             <div className="mt-4 overflow-x-auto rounded-[20px] border border-line bg-white/45 px-2 pb-2 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <div style={{ minWidth: 88 + columns * 136 }}>
+              <div style={{ minWidth: gridStyle.minWidth }}>
               <div className="grid" style={gridStyle}>
                 <div className="sticky left-0 z-20 bg-cream/95 backdrop-blur" />
                 {entries.map((entry) => (
@@ -1328,6 +1302,18 @@ export function CompareScreen({
           </>
         )}
       </div>
+
+      <RemoveHomeDialog
+        open={Boolean(pendingRemove)}
+        title={t("compare.removeConfirmTitle", {
+          address: pendingRemove?.address ?? "",
+        })}
+        body={t("compare.removeConfirmBody")}
+        keepLabel={t("common.keepHome")}
+        removeLabel={t("common.remove")}
+        onCancel={() => setPendingRemove(null)}
+        onConfirm={confirmRemove}
+      />
 
       <MustHavesSheet
         open={Boolean(mustHavesFor)}
