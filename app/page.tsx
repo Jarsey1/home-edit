@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BottomNav, type TabId } from "./components/bottom-nav";
 import { Dashboard } from "./components/dashboard";
+import { InstallPrompt } from "./components/install-prompt";
 import { AddHomeScreen } from "./components/screens/add-home-screen";
 import { BudgetScreen } from "./components/screens/budget-screen";
 import { CitiesScreen } from "./components/screens/cities-screen";
@@ -340,6 +341,7 @@ export default function HomeApp() {
       )}
       </main>
 
+      {!overlay && <InstallPrompt />}
       {!overlay && <BottomNav active={tab} onChange={changeTab} />}
     </div>
   );
