@@ -295,10 +295,10 @@ export function Dashboard({
             </p>
             <button
               type="button"
-              onClick={onCompareHomes}
+              onClick={nextStep.onClick}
               className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-olive px-4 text-[11px] font-medium text-cream transition-colors hover:bg-olive-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40 focus-visible:ring-offset-2 focus-visible:ring-offset-cream"
             >
-              {t("dashboard.viewMatches")}
+              {nextStep.label}
               <ArrowUpRightIcon className="h-3.5 w-3.5" />
             </button>
           </div>

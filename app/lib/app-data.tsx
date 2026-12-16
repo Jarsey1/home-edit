@@ -624,15 +624,26 @@ function localSnapshotFromParsed(parsed: Record<string, unknown>): Snapshot {
 }
 
 function accountSnapshot(snapshot: Snapshot) {
+  // Signed Storage URLs expire and data URLs bloat the snapshot row: when a
+  // photo lives in Storage (photoPath set), persist only the path and let
+  // the signed-URL refresh restore the display URL on load.
+  const stripStoredPhoto = <T extends { photo?: string | null; photoPath?: string | null }>(
+    entry: T,
+  ): T => (entry.photoPath ? { ...entry, photo: null } : entry);
   return {
     version: 1,
     profile: snapshot.profile,
     wishlists: snapshot.wishlists,
     requirements: snapshot.requirements,
-    details: snapshot.details,
+    details: Object.fromEntries(
+      Object.entries(snapshot.details).map(([id, detail]) => [
+        id,
+        stripStoredPhoto(detail),
+      ]),
+    ),
     scenarios: snapshot.scenarios,
     evaluations: snapshot.evaluations,
-    homes: snapshot.homes,
+    homes: snapshot.homes.map(stripStoredPhoto),
     tourNotes: snapshot.tourNotes,
     comparisonNotes: snapshot.comparisonNotes,
     budget: snapshot.budget,
