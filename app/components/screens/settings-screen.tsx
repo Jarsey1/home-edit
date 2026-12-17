@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useAppData } from "../../lib/app-data";
 import { useI18n } from "../../lib/i18n";
+import { authErrorKey } from "../../lib/auth";
 import { BackButton } from "../back-button";
+import { FieldError } from "../field-error";
 import { Sheet } from "../sheet";
 import { TrashIcon } from "../icons";
 
@@ -28,6 +30,9 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     ),
   );
   const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
+  const [nameMessage, setNameMessage] = useState("");
+  const [nameMessageIsError, setNameMessageIsError] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -57,24 +62,27 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     )
     .join(" · ");
 
-  async function saveDisplayName() {
+  async function saveDisplayName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const result = await updateDisplayName(displayName);
-    setMessage(result.ok ? t("settings.displayNameSaved") : result.error ?? "");
+    setNameMessageIsError(!result.ok);
+    setNameMessage(
+      result.ok
+        ? t("settings.displayNameSaved")
+        : result.error ?? t("settings.error"),
+    );
   }
 
   async function resetPassword() {
     const result = await sendPasswordReset();
-    const error = result.error ?? "";
+    setMessageIsError(!result.ok);
     setMessage(
-      result.ok
-        ? t("settings.resetSent")
-        : /rate limit/i.test(error)
-          ? t("welcome.rateLimit")
-          : error || t("settings.error"),
+      result.ok ? t("settings.resetSent") : t(authErrorKey(result)),
     );
   }
 
-  async function confirmDelete() {
+  async function confirmDelete(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     if (deleteText !== "DELETE" || deleteBusy) return;
     setDeleteBusy(true);
     setDeleteError("");
@@ -136,26 +144,60 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 </div>
               </div>
 
-              <label className="mt-4 block">
-                <span className="text-[10px] text-muted">
+              <form
+                className="mt-4"
+                onSubmit={(event) => void saveDisplayName(event)}
+              >
+                <label
+                  htmlFor="settings-display-name"
+                  className="text-[10px] text-muted"
+                >
                   {t("settings.displayName")}
-                </span>
+                </label>
                 <div className="mt-1.5 flex gap-2">
                   <input
+                    id="settings-display-name"
+                    name="display-name"
                     value={displayName}
-                    onChange={(event) => setDisplayName(event.target.value)}
+                    onChange={(event) => {
+                      setDisplayName(event.target.value);
+                      setNameMessage("");
+                      setNameMessageIsError(false);
+                    }}
                     className={fieldClass}
                     autoComplete="name"
+                    aria-invalid={nameMessageIsError || undefined}
+                    aria-describedby={
+                      nameMessageIsError
+                        ? "settings-display-name-error"
+                        : undefined
+                    }
                   />
                   <button
-                    type="button"
-                    onClick={() => void saveDisplayName()}
+                    type="submit"
                     className="min-h-10 shrink-0 rounded-full bg-olive px-3 text-[10px] font-medium text-cream"
                   >
                     {t("common.save")}
                   </button>
                 </div>
-              </label>
+                {nameMessage &&
+                  (nameMessageIsError ? (
+                    <FieldError
+                      id="settings-display-name-error"
+                      alert
+                      className="mt-2"
+                    >
+                      {nameMessage}
+                    </FieldError>
+                  ) : (
+                    <p
+                      role="status"
+                      className="mt-2 text-[11px] leading-4 text-olive"
+                    >
+                      {nameMessage}
+                    </p>
+                  ))}
+              </form>
 
               <p className="mt-3 text-[10px] text-muted">
                 {t("settings.provider")}:{" "}
@@ -199,11 +241,19 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                   {t("settings.deleteAccount")}
                 </button>
               </div>
-              {message && (
-                <p role="status" className="mt-2 text-[10px] leading-4 text-muted">
-                  {message}
-                </p>
-              )}
+              {message &&
+                (messageIsError ? (
+                  <FieldError alert className="mt-2">
+                    {message}
+                  </FieldError>
+                ) : (
+                  <p
+                    role="status"
+                    className="mt-2 text-[11px] leading-4 text-olive"
+                  >
+                    {message}
+                  </p>
+                ))}
             </section>
 
             <section className="mt-4 rounded-[24px] border border-line bg-white/55 p-4">
@@ -285,8 +335,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               {t("common.cancel")}
             </button>
             <button
-              type="button"
-              onClick={() => void confirmDelete()}
+              type="submit"
+              form="settings-delete-form"
               disabled={deleteText !== "DELETE" || deleteBusy}
               className="min-h-11 flex-1 rounded-full bg-clay text-[11px] font-medium text-cream disabled:opacity-40"
             >
@@ -295,25 +345,39 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </div>
         }
       >
-        <p className="text-[12px] leading-5 text-muted">
-          {t("settings.deleteBody")}
-        </p>
-        <label className="mt-4 block">
-          <span className="text-[10px] text-muted">
-            {t("settings.deletePrompt")}
-          </span>
-          <input
-            value={deleteText}
-            onChange={(event) => setDeleteText(event.target.value)}
-            className={`${fieldClass} mt-1.5`}
-            autoComplete="off"
-          />
-        </label>
-        {deleteError && (
-          <p role="alert" className="mt-2 text-[10px] leading-4 text-clay">
-            {deleteError}
+        <form
+          id="settings-delete-form"
+          onSubmit={(event) => void confirmDelete(event)}
+        >
+          <p className="text-[12px] leading-5 text-muted">
+            {t("settings.deleteBody")}
           </p>
-        )}
+          <label className="mt-4 block">
+            <span className="text-[10px] text-muted">
+              {t("settings.deletePrompt")}
+            </span>
+            <input
+              id="settings-delete-confirmation"
+              name="delete-confirmation"
+              value={deleteText}
+              onChange={(event) => {
+                setDeleteText(event.target.value);
+                setDeleteError("");
+              }}
+              className={`${fieldClass} mt-1.5`}
+              autoComplete="off"
+              aria-invalid={deleteError ? true : undefined}
+              aria-describedby={
+                deleteError ? "settings-delete-error" : undefined
+              }
+            />
+          </label>
+          {deleteError && (
+            <FieldError id="settings-delete-error" alert className="mt-2">
+              {deleteError}
+            </FieldError>
+          )}
+        </form>
       </Sheet>
     </div>
   );

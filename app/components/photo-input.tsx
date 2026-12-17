@@ -160,7 +160,11 @@ export function PhotoInput({
               ? t("property.streetPhotoCaption")
               : t("property.photoHint")}
           </p>
-          {error && <p className="mt-1 text-[10px] text-gold">{error}</p>}
+          {error && (
+            <p role="alert" className="mt-1 text-[11px] leading-4 text-clay">
+              {error}
+            </p>
+          )}
         </div>
       </div>
     </div>

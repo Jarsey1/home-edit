@@ -1,4 +1,5 @@
 import { PRICE_WARNING_THRESHOLD } from "./config";
+import { parseMoneyInput } from "./money-input";
 
 export type NumericParseResult = {
   value: number | null;
@@ -86,7 +87,7 @@ export type HomeValidation = {
 export function validateHomeDraft(draft: HomeDraft): HomeValidation {
   const errors: HomeValidation["errors"] = {};
 
-  const price = parseNumericInput(draft.price, { min: 0 });
+  const price = parseMoneyInput(draft.price, { min: 0 });
   if (price.error) errors.price = price.error;
 
   const beds = parseNumericInput(draft.beds, { min: 0, max: 50, integer: true });
@@ -98,7 +99,7 @@ export function validateHomeDraft(draft: HomeDraft): HomeValidation {
   const sqft = parseNumericInput(draft.sqft, { min: 0, max: 1_000_000, integer: true });
   if (sqft.error) errors.sqft = sqft.error;
 
-  const hoa = parseNumericInput(draft.hoa, { min: 0, max: 100_000 });
+  const hoa = parseMoneyInput(draft.hoa, { min: 0, max: 100_000 });
   if (hoa.error) errors.hoa = hoa.error;
 
   const garageCars = parseNumericInput(draft.garageCars, {

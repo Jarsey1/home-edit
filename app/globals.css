@@ -32,6 +32,26 @@ html {
   background: var(--background);
 }
 
+/* App shell: no pull-to-refresh / scroll chaining past the page. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
+/*
+ * iOS Safari auto-zooms when a focused field's font-size is under 16px.
+ * Field utility classes set smaller sizes (12-13px), so this needs
+ * !important to win; scoped to touch pointers so desktop keeps the
+ * compact design.
+ */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 body {
   min-height: 100%;
   background:

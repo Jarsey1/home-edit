@@ -21,8 +21,14 @@ import {
   isRequirementComplete,
   isRequirementReadyToActivate,
 } from "../../lib/requirement-config";
+import {
+  formatMoneyInput,
+  parseMoneyInput,
+} from "../../lib/money-input";
 import { groupByCategory, wishlistSetupProgress } from "../../lib/wishlists";
 import { BackButton } from "../back-button";
+import { FieldError } from "../field-error";
+import { MoneyInput } from "../money-input";
 import { HouseIllustration } from "../house-illustration";
 import { Sheet } from "../sheet";
 import { RequirementEditor } from "../wishlist-requirement-editor";
@@ -205,6 +211,80 @@ function PriorityRow({
   );
 }
 
+/**
+ * Wishlist budget: blank clears it (unknown, not $0); an invalid amount
+ * shows an inline error and leaves the saved budget untouched instead of
+ * silently deleting it. Remounted via key when the saved budget changes.
+ */
+function WishlistBudgetField({
+  budget,
+  onCommit,
+}: {
+  budget: number | null;
+  onCommit: (budget: number | null) => void;
+}) {
+  const { t, locale } = useI18n();
+  const [text, setText] = useState(formatMoneyInput(budget));
+  const [invalid, setInvalid] = useState(false);
+
+  function commit() {
+    const parsed = parseMoneyInput(text);
+    if (parsed.empty) {
+      setInvalid(false);
+      if (budget !== null) onCommit(null);
+      return;
+    }
+    if (parsed.value === null || parsed.value <= 0) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    setText(formatMoneyInput(parsed.value));
+    if (parsed.value !== budget) onCommit(parsed.value);
+  }
+
+  return (
+    <form
+      className="flex items-end gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        commit();
+      }}
+    >
+      <div className="min-w-0 flex-1">
+        <label
+          htmlFor="wishlist-budget-inline"
+          className="text-[9px] uppercase tracking-[0.14em] text-muted"
+        >
+          {t("wishlist.budget")}
+        </label>
+        <MoneyInput
+          id="wishlist-budget-inline"
+          name="budget"
+          value={text}
+          onValueChange={(value) => {
+            setText(value);
+            setInvalid(false);
+          }}
+          onBlur={commit}
+          placeholder={t("wishlist.budgetPlaceholder")}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? "wishlist-budget-error" : undefined}
+          className="mt-1 w-full rounded-xl border border-line bg-white/60 px-3 py-2 text-[11.5px] tabular-nums text-ink outline-none transition-colors placeholder:text-muted/50 focus:border-olive/35 focus:ring-2 focus:ring-olive/15"
+        />
+        {invalid && (
+          <FieldError id="wishlist-budget-error" alert className="mt-1">
+            {t("wishlist.budgetInvalid")}
+          </FieldError>
+        )}
+      </div>
+      <p className="shrink-0 pb-2 text-[10.5px] tabular-nums text-muted">
+        {budget ? formatPrice(budget, locale) : "—"}
+      </p>
+    </form>
+  );
+}
+
 export function WishlistScreen({
   onBack,
   onBrowseHomes,
@@ -252,7 +332,7 @@ export function WishlistScreen({
   const [filter, setFilter] = useState<Filter>(
     initialFocus && initialFocus.importance !== "ignore"
       ? initialFocus.importance
-      : "must",
+      : "all",
   );
   const [manageOpen, setManageOpen] = useState(false);
   const [manageMode, setManageMode] = useState(false);
@@ -268,6 +348,7 @@ export function WishlistScreen({
   const [dialogName, setDialogName] = useState("");
   const [dialogBudget, setDialogBudget] = useState("");
   const [dialogError, setDialogError] = useState("");
+  const [dialogBudgetError, setDialogBudgetError] = useState(false);
 
   const activeId = activeWishlist?.id ?? "";
   const progress = useMemo(
@@ -304,6 +385,7 @@ export function WishlistScreen({
   }, [activeRequirements, filter]);
 
   const filterTabs: { id: Filter; label: string }[] = [
+    { id: "all", label: t("wishlist.filterAll", { count: counts.all }) },
     { id: "must", label: t("wishlist.filterMust", { count: counts.must }) },
     { id: "nice", label: t("wishlist.filterNice", { count: counts.nice }) },
     {
@@ -312,7 +394,6 @@ export function WishlistScreen({
         count: counts.dealbreaker,
       }),
     },
-    { id: "all", label: t("wishlist.filterAll", { count: counts.all }) },
   ];
 
   const filterTitle =
@@ -370,7 +451,7 @@ export function WishlistScreen({
   function switchWishlist(wishlistId: string) {
     setActiveWishlist(wishlistId);
     setViewMode("priority");
-    setFilter("must");
+    setFilter("all");
     setManageMode(false);
     setSelectedIds([]);
     setUndoBatch(null);
@@ -490,6 +571,7 @@ export function WishlistScreen({
     setDialogName("");
     setDialogBudget("");
     setDialogError("");
+    setDialogBudgetError(false);
     setDialog("new");
   }
 
@@ -511,14 +593,18 @@ export function WishlistScreen({
       setDialogError(t("wishlist.nameRequired"));
       return;
     }
-    const parsedBudget = Number(dialogBudget.replace(/,/g, ""));
-    createWishlist(
-      name,
-      Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : null,
-      true,
-    );
+    const parsedBudget = parseMoneyInput(dialogBudget);
+    if (
+      !parsedBudget.empty &&
+      (parsedBudget.value === null || parsedBudget.value <= 0)
+    ) {
+      setDialogBudgetError(true);
+      return;
+    }
+    setDialogBudgetError(false);
+    createWishlist(name, parsedBudget.value, true);
     setViewMode("priority");
-    setFilter("must");
+    setFilter("all");
     setManageMode(false);
     setSelectedIds([]);
     setUndoBatch(null);
@@ -550,7 +636,7 @@ export function WishlistScreen({
       setDialog(null);
       setManageOpen(false);
       setViewMode("priority");
-      setFilter("must");
+      setFilter("all");
       setManageMode(false);
       setSelectedIds([]);
       setUndoBatch(null);
@@ -558,13 +644,9 @@ export function WishlistScreen({
     }
   }
 
-  function commitBudget(raw: string) {
+  function commitBudget(budget: number | null) {
     if (!activeWishlist) return;
-    const parsed = Number(raw.replace(/,/g, ""));
-    updateWishlistBudget(
-      activeWishlist.id,
-      Number.isFinite(parsed) && parsed > 0 ? parsed : null,
-    );
+    updateWishlistBudget(activeWishlist.id, budget);
   }
 
   const activeName = activeWishlist
@@ -718,38 +800,12 @@ export function WishlistScreen({
                 <p className="text-[9.5px] leading-4 text-muted">
                   {t("wishlist.progressNote")}
                 </p>
-                <div className="mt-3 flex items-end gap-2">
-                  <label className="min-w-0 flex-1">
-                    <span className="text-[9px] uppercase tracking-[0.14em] text-muted">
-                      {t("wishlist.budget")}
-                    </span>
-                    <input
-                      key={`${activeWishlist.id}-${activeWishlist.budget ?? ""}`}
-                      defaultValue={
-                        activeWishlist.budget
-                          ? String(activeWishlist.budget)
-                          : ""
-                      }
-                      onBlur={(event) =>
-                        commitBudget(event.currentTarget.value)
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          commitBudget(event.currentTarget.value);
-                          event.currentTarget.blur();
-                        }
-                      }}
-                      inputMode="numeric"
-                      placeholder={t("wishlist.budgetPlaceholder")}
-                      className="mt-1 w-full rounded-xl border border-line bg-white/60 px-3 py-2 text-[11.5px] tabular-nums text-ink outline-none transition-colors placeholder:text-muted/50 focus:border-olive/35 focus:ring-2 focus:ring-olive/15"
-                    />
-                  </label>
-                  <p className="shrink-0 pb-2 text-[10.5px] tabular-nums text-muted">
-                    {activeWishlist.budget
-                      ? formatPrice(activeWishlist.budget, locale)
-                      : "—"}
-                  </p>
+                <div className="mt-3">
+                  <WishlistBudgetField
+                    key={`${activeWishlist.id}-${activeWishlist.budget ?? ""}`}
+                    budget={activeWishlist.budget}
+                    onCommit={commitBudget}
+                  />
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap gap-2">
@@ -783,6 +839,25 @@ export function WishlistScreen({
           </section>
         )}
 
+        {!activeWishlist ? (
+          <div className="mt-4 rounded-[20px] border border-line bg-white/45 px-5 py-7 text-center">
+            <p className="font-serif text-[18px] text-ink">
+              {t("wishlist.noWishlist")}
+            </p>
+            <p className="mt-2 text-[11px] leading-5 text-muted">
+              {t("wishlist.noWishlistBody")}
+            </p>
+            <button
+              type="button"
+              onClick={openNew}
+              className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-olive px-4 text-[11px] font-medium text-cream"
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+              {t("wishlist.create")}
+            </button>
+          </div>
+        ) : (
+          <>
         <div className="mt-4 flex rounded-full border border-line bg-parchment p-1">
           {(
             [
@@ -1180,6 +1255,8 @@ export function WishlistScreen({
             </span>
           </div>
         </button>
+          </>
+        )}
       </div>
 
       {viewMode === "priority" &&
@@ -1275,9 +1352,16 @@ export function WishlistScreen({
             </label>
             <input
               id="wishlist-name"
+              name="wishlist-name"
+              autoComplete="off"
               value={dialogName}
-              onChange={(event) => setDialogName(event.target.value)}
+              onChange={(event) => {
+                setDialogName(event.target.value);
+                setDialogError("");
+              }}
               placeholder={t("wishlist.newPlaceholder")}
+              aria-invalid={dialogError ? true : undefined}
+              aria-describedby={dialogError ? "wishlist-dialog-error" : undefined}
               autoFocus
               className="mt-2 w-full rounded-2xl border border-line bg-white/70 px-4 py-3 text-[13px] text-ink outline-none transition-colors focus:border-olive/35 focus:ring-2 focus:ring-olive/15"
             />
@@ -1293,20 +1377,36 @@ export function WishlistScreen({
                   {t("common.optional")}
                 </span>
               </label>
-              <input
+              <MoneyInput
                 id="wishlist-budget"
+                name="budget"
                 value={dialogBudget}
-                onChange={(event) => setDialogBudget(event.target.value)}
-                inputMode="numeric"
+                onValueChange={(value) => {
+                  setDialogBudget(value);
+                  setDialogBudgetError(false);
+                }}
                 placeholder={t("wishlist.budgetPlaceholder")}
+                aria-invalid={dialogBudgetError || undefined}
+                aria-describedby={
+                  dialogBudgetError ? "wishlist-dialog-budget-error" : undefined
+                }
                 className="mt-2 w-full rounded-2xl border border-line bg-white/70 px-4 py-3 text-[13px] tabular-nums text-ink outline-none transition-colors focus:border-olive/35 focus:ring-2 focus:ring-olive/15"
               />
+              {dialogBudgetError && (
+                <FieldError
+                  id="wishlist-dialog-budget-error"
+                  alert
+                  className="mt-1.5"
+                >
+                  {t("wishlist.budgetInvalid")}
+                </FieldError>
+              )}
             </div>
           )}
           {dialogError && (
-            <p role="alert" className="text-[11px] text-gold">
+            <FieldError id="wishlist-dialog-error" alert>
               {dialogError}
-            </p>
+            </FieldError>
           )}
         </form>
       </Sheet>

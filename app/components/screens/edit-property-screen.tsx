@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { useAppData } from "../../lib/app-data";
 import { formatLotSize, type Home } from "../../lib/homes";
 import {
@@ -9,7 +14,12 @@ import {
   useI18n,
 } from "../../lib/i18n";
 import { customFeatureKeys, parseLotAcres } from "../../lib/property-facts";
-import { validateHomeDraft } from "../../lib/validation";
+import {
+  formatMoneyInput,
+  isMoneyFeatureKey,
+  parseMoneyInput,
+} from "../../lib/money-input";
+import { parseNumericInput, validateHomeDraft } from "../../lib/validation";
 import {
   FEATURE_BY_KEY,
   type FactValue,
@@ -17,6 +27,8 @@ import {
   type TourStatus,
 } from "../../lib/v2-types";
 import { BackButton } from "../back-button";
+import { FieldError } from "../field-error";
+import { MoneyInput } from "../money-input";
 import { PhotoInput } from "../photo-input";
 import { CheckIcon } from "../icons";
 
@@ -47,6 +59,96 @@ const CORE_FACT_KEYS = new Set([
   "gated",
 ]);
 
+/**
+ * Numeric matching-fact field. Keeps invalid text in place with an inline
+ * error instead of silently clearing the fact to unknown; blank is unknown.
+ */
+function FactNumberInput({
+  featureKey,
+  label,
+  value,
+  onChange,
+}: {
+  featureKey: string;
+  label: string;
+  value: FactValue;
+  onChange: (value: FactValue) => void;
+}) {
+  const { t } = useI18n();
+  const isMoney = isMoneyFeatureKey(featureKey);
+  const display =
+    typeof value === "number"
+      ? isMoney
+        ? formatMoneyInput(value)
+        : String(value)
+      : value === null || value === undefined
+        ? ""
+        : String(value);
+  const [text, setText] = useState(display);
+  const [editing, setEditing] = useState(false);
+  const [syncedDisplay, setSyncedDisplay] = useState(display);
+
+  if (display !== syncedDisplay) {
+    setSyncedDisplay(display);
+    if (!editing) setText(display);
+  }
+
+  const parsed = isMoney ? parseMoneyInput(text) : parseNumericInput(text);
+  const showError = text.trim() !== "" && parsed.value === null;
+  const errorId = `fact-${featureKey}-error`;
+  const className = `${fieldClass} mt-1.5`;
+
+  function handleChange(next: string) {
+    setText(next);
+    const result = isMoney ? parseMoneyInput(next) : parseNumericInput(next);
+    if (result.empty) onChange(null);
+    else if (result.value !== null) onChange(result.value);
+    // Invalid: leave the stored fact alone until the text is fixed/blanked.
+  }
+
+  return (
+    <>
+      {isMoney ? (
+        <MoneyInput
+          id={`fact-${featureKey}`}
+          name={`fact-${featureKey}`}
+          data-feature-key={featureKey}
+          value={text}
+          onValueChange={handleChange}
+          onFocus={() => setEditing(true)}
+          onBlur={() => setEditing(false)}
+          className={className}
+          aria-label={label}
+          aria-invalid={showError || undefined}
+          aria-describedby={showError ? errorId : undefined}
+        />
+      ) : (
+        <input
+          id={`fact-${featureKey}`}
+          name={`fact-${featureKey}`}
+          autoComplete="off"
+          data-feature-key={featureKey}
+          value={text}
+          onChange={(event) => handleChange(event.target.value)}
+          onFocus={() => setEditing(true)}
+          onBlur={() => setEditing(false)}
+          type="text"
+          inputMode="decimal"
+          className={className}
+          aria-label={label}
+          aria-invalid={showError || undefined}
+          aria-describedby={showError ? errorId : undefined}
+        />
+      )}
+      {showError && (
+        <FieldError id={errorId} className="mt-1">
+          {t("edit.invalid")}
+        </FieldError>
+      )}
+    </>
+  );
+}
+
 export function EditPropertyScreen({
   home,
   onBack,
@@ -61,7 +163,9 @@ export function EditPropertyScreen({
 
   const [address, setAddress] = useState(home.address);
   const [city, setCity] = useState(home.city);
-  const [price, setPrice] = useState(home.price > 0 ? String(home.price) : "");
+  const [price, setPrice] = useState(
+    home.price > 0 ? formatMoneyInput(home.price) : "",
+  );
   const [beds, setBeds] = useState(home.beds > 0 ? String(home.beds) : "");
   const [baths, setBaths] = useState(home.baths > 0 ? String(home.baths) : "");
   const [sqft, setSqft] = useState(home.sqft > 0 ? String(home.sqft) : "");
@@ -72,7 +176,9 @@ export function EditPropertyScreen({
   const [garageCars, setGarageCars] = useState(
     home.garage.replace(/[^0-9.]/g, "") || "",
   );
-  const [hoa, setHoa] = useState(home.hoa > 0 ? String(home.hoa) : "");
+  const [hoa, setHoa] = useState(
+    home.hoa > 0 ? formatMoneyInput(home.hoa) : "",
+  );
   const [yearBuilt, setYearBuilt] = useState(
     home.yearBuilt > 0 ? String(home.yearBuilt) : "",
   );
@@ -99,6 +205,7 @@ export function EditPropertyScreen({
     "idle" | "saving" | "shared" | "local" | "partial" | "account"
   >("idle");
   const [confirmSuspicious, setConfirmSuspicious] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
 
   useEffect(() => {
     if (!focusFeatureKey) return;
@@ -134,6 +241,29 @@ export function EditPropertyScreen({
   };
   const validation = validateHomeDraft(draft);
   const errors = validation.errors;
+
+  const snapshot = JSON.stringify({
+    address,
+    city,
+    price,
+    beds,
+    baths,
+    sqft,
+    lotAcres,
+    garageCars,
+    hoa,
+    yearBuilt,
+    type,
+    description,
+    listingUrl,
+    photo,
+    notes,
+    tourDate,
+    tourStatus,
+    facts,
+  });
+  if (savedSnapshot === null) setSavedSnapshot(snapshot);
+  const dirty = savedSnapshot !== null && snapshot !== savedSnapshot;
 
   const featureInputs = useMemo(() => {
     const map = new Map<
@@ -199,6 +329,7 @@ export function EditPropertyScreen({
         : "";
 
     setSaveResult("saving");
+    const snapshotAtSave = snapshot;
     const result = await updateHome(home.id, {
       address: address.trim(),
       city: city.trim(),
@@ -236,6 +367,7 @@ export function EditPropertyScreen({
         : "none",
     });
     setConfirmSuspicious(false);
+    setSavedSnapshot(snapshotAtSave);
     if (accountSynced) {
       setSaveResult("account");
       window.setTimeout(onBack, 900);
@@ -253,6 +385,11 @@ export function EditPropertyScreen({
     window.setTimeout(onBack, 900);
   }
 
+  function handleBack() {
+    if (dirty && !window.confirm(t("common.unsavedChanges"))) return;
+    onBack();
+  }
+
   function errorText(key: keyof typeof errors) {
     if (!errors[key]) return "";
     return errors[key] === "negative"
@@ -265,7 +402,7 @@ export function EditPropertyScreen({
   return (
     <div className="flex flex-1 flex-col">
       <header className="flex items-start gap-3 px-6 pt-8">
-        <BackButton onClick={onBack} label={t("common.goBack")} />
+        <BackButton onClick={handleBack} label={t("common.goBack")} />
         <div>
           <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
             {t("edit.eyebrow")}
@@ -276,7 +413,13 @@ export function EditPropertyScreen({
         </div>
       </header>
 
-      <div className="px-6 pb-10 pt-4">
+      <form
+        className="px-6 pb-10 pt-4"
+        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault();
+          void save(false);
+        }}
+      >
         <p className="text-[12px] leading-5 text-muted">{t("edit.intro")}</p>
 
         <div className="mt-4 rounded-[24px] border border-line bg-white/50 p-4">
@@ -290,6 +433,7 @@ export function EditPropertyScreen({
             </label>
             <input
               id="edit-address"
+              name="street-address"
               value={address}
               onChange={(event) => {
                 setAddress(event.target.value);
@@ -297,9 +441,15 @@ export function EditPropertyScreen({
               }}
               className={`${fieldClass} mt-2`}
               autoComplete="street-address"
+              aria-invalid={!address.trim() || undefined}
+              aria-describedby={
+                !address.trim() ? "edit-address-error" : undefined
+              }
             />
             {!address.trim() && (
-              <p className="mt-1 text-[10px] text-gold">{t("edit.addressRequired")}</p>
+              <FieldError id="edit-address-error" className="mt-1">
+                {t("edit.addressRequired")}
+              </FieldError>
             )}
           </div>
 
@@ -309,6 +459,8 @@ export function EditPropertyScreen({
             </label>
             <input
               id="edit-city"
+              name="city"
+              autoComplete="address-level2"
               data-feature-key="city"
               value={city}
               onChange={(event) => setCity(event.target.value)}
@@ -318,22 +470,21 @@ export function EditPropertyScreen({
 
           <label className="block">
             <span className="text-[10px] text-muted">{t("edit.price")}</span>
-            <input
+            <MoneyInput
               id="edit-price"
+              name="price"
               data-feature-key="price"
               value={price}
-              onChange={(event) => setPrice(event.target.value)}
-              type="number"
-              min={0}
-              step="1000"
-              inputMode="numeric"
+              onValueChange={setPrice}
               className={`${fieldClass} mt-1.5`}
               aria-label={t("edit.price")}
+              aria-invalid={errors.price ? true : undefined}
+              aria-describedby={errors.price ? "edit-price-error" : undefined}
             />
             {errorText("price") && (
-              <span className="mt-1 block text-[10px] text-gold">
+              <FieldError id="edit-price-error" className="mt-1">
                 {errorText("price")}
-              </span>
+              </FieldError>
             )}
           </label>
 
@@ -345,14 +496,20 @@ export function EditPropertyScreen({
                 data-feature-key="beds"
                 value={beds}
                 onChange={(event) => setBeds(event.target.value)}
-                type="number"
-                min={0}
-                step={1}
+                name="beds"
+                autoComplete="off"
+                type="text"
                 inputMode="numeric"
+                aria-invalid={errors.beds ? true : undefined}
+                aria-describedby={
+                  errors.beds ? "edit-beds-error" : undefined
+                }
                 className={`${fieldClass} mt-1.5`}
               />
               {errorText("beds") && (
-                <span className="mt-1 block text-[10px] text-gold">{errorText("beds")}</span>
+                <FieldError id="edit-beds-error" className="mt-1">
+                  {errorText("beds")}
+                </FieldError>
               )}
             </label>
             <label className="block">
@@ -362,14 +519,20 @@ export function EditPropertyScreen({
                 data-feature-key="baths"
                 value={baths}
                 onChange={(event) => setBaths(event.target.value)}
-                type="number"
-                min={0}
-                step={0.5}
+                name="baths"
+                autoComplete="off"
+                type="text"
                 inputMode="decimal"
+                aria-invalid={errors.baths ? true : undefined}
+                aria-describedby={
+                  errors.baths ? "edit-baths-error" : undefined
+                }
                 className={`${fieldClass} mt-1.5`}
               />
               {errorText("baths") && (
-                <span className="mt-1 block text-[10px] text-gold">{errorText("baths")}</span>
+                <FieldError id="edit-baths-error" className="mt-1">
+                  {errorText("baths")}
+                </FieldError>
               )}
             </label>
             <label className="block">
@@ -379,14 +542,20 @@ export function EditPropertyScreen({
                 data-feature-key="sqft"
                 value={sqft}
                 onChange={(event) => setSqft(event.target.value)}
-                type="number"
-                min={0}
-                step={1}
+                name="sqft"
+                autoComplete="off"
+                type="text"
                 inputMode="numeric"
+                aria-invalid={errors.sqft ? true : undefined}
+                aria-describedby={
+                  errors.sqft ? "edit-sqft-error" : undefined
+                }
                 className={`${fieldClass} mt-1.5`}
               />
               {errorText("sqft") && (
-                <span className="mt-1 block text-[10px] text-gold">{errorText("sqft")}</span>
+                <FieldError id="edit-sqft-error" className="mt-1">
+                  {errorText("sqft")}
+                </FieldError>
               )}
             </label>
             <label className="block">
@@ -396,14 +565,20 @@ export function EditPropertyScreen({
                 data-feature-key="lotAcres"
                 value={lotAcres}
                 onChange={(event) => setLotAcres(event.target.value)}
-                type="number"
-                min={0}
-                step={0.01}
+                name="lot-acres"
+                autoComplete="off"
+                type="text"
                 inputMode="decimal"
+                aria-invalid={errors.lotAcres ? true : undefined}
+                aria-describedby={
+                  errors.lotAcres ? "edit-lot-acres-error" : undefined
+                }
                 className={`${fieldClass} mt-1.5`}
               />
               {errorText("lotAcres") && (
-                <span className="mt-1 block text-[10px] text-gold">{errorText("lotAcres")}</span>
+                <FieldError id="edit-lot-acres-error" className="mt-1">
+                  {errorText("lotAcres")}
+                </FieldError>
               )}
             </label>
             <label className="block">
@@ -413,31 +588,39 @@ export function EditPropertyScreen({
                 data-feature-key="garageCars"
                 value={garageCars}
                 onChange={(event) => setGarageCars(event.target.value)}
-                type="number"
-                min={0}
-                step={1}
+                name="garage"
+                autoComplete="off"
+                type="text"
                 inputMode="numeric"
+                aria-invalid={errors.garageCars ? true : undefined}
+                aria-describedby={
+                  errors.garageCars ? "edit-garage-error" : undefined
+                }
                 className={`${fieldClass} mt-1.5`}
               />
               {errorText("garageCars") && (
-                <span className="mt-1 block text-[10px] text-gold">{errorText("garageCars")}</span>
+                <FieldError id="edit-garage-error" className="mt-1">
+                  {errorText("garageCars")}
+                </FieldError>
               )}
             </label>
             <label className="block">
               <span className="text-[10px] text-muted">{t("edit.hoa")}</span>
-              <input
+              <MoneyInput
                 id="edit-hoa"
+                name="hoa"
                 data-feature-key="hoa"
                 value={hoa}
-                onChange={(event) => setHoa(event.target.value)}
-                type="number"
-                min={0}
-                step={10}
-                inputMode="numeric"
+                onValueChange={setHoa}
                 className={`${fieldClass} mt-1.5`}
+                aria-label={t("edit.hoa")}
+                aria-invalid={errors.hoa ? true : undefined}
+                aria-describedby={errors.hoa ? "edit-hoa-error" : undefined}
               />
               {errorText("hoa") && (
-                <span className="mt-1 block text-[10px] text-gold">{errorText("hoa")}</span>
+                <FieldError id="edit-hoa-error" className="mt-1">
+                  {errorText("hoa")}
+                </FieldError>
               )}
             </label>
             <label className="block">
@@ -447,20 +630,28 @@ export function EditPropertyScreen({
                 data-feature-key="yearBuilt"
                 value={yearBuilt}
                 onChange={(event) => setYearBuilt(event.target.value)}
-                type="number"
-                min={1800}
-                step={1}
+                name="year-built"
+                autoComplete="off"
+                type="text"
                 inputMode="numeric"
+                aria-invalid={errors.yearBuilt ? true : undefined}
+                aria-describedby={
+                  errors.yearBuilt ? "edit-year-built-error" : undefined
+                }
                 className={`${fieldClass} mt-1.5`}
               />
               {errorText("yearBuilt") && (
-                <span className="mt-1 block text-[10px] text-gold">{errorText("yearBuilt")}</span>
+                <FieldError id="edit-year-built-error" className="mt-1">
+                  {errorText("yearBuilt")}
+                </FieldError>
               )}
             </label>
             <label className="block">
               <span className="text-[10px] text-muted">{t("edit.propertyType")}</span>
               <input
                 id="edit-property-type"
+                name="property-type"
+                autoComplete="off"
                 data-feature-key="propertyType"
                 value={type}
                 onChange={(event) => setType(event.target.value)}
@@ -474,6 +665,7 @@ export function EditPropertyScreen({
               <span className="text-[10px] text-muted">{t("edit.pool")}</span>
               <select
                 id="edit-pool"
+                name="pool"
                 data-feature-key="pool"
                 value={factValue("pool") === true ? "yes" : factValue("pool") === false ? "no" : "unknown"}
                 onChange={(event) =>
@@ -497,6 +689,7 @@ export function EditPropertyScreen({
               <span className="text-[10px] text-muted">{t("edit.gated")}</span>
               <select
                 id="edit-gated"
+                name="gated"
                 data-feature-key="gated"
                 value={factValue("gated") === true ? "yes" : factValue("gated") === false ? "no" : "unknown"}
                 onChange={(event) =>
@@ -524,6 +717,8 @@ export function EditPropertyScreen({
             </label>
             <textarea
               id="edit-description"
+              name="description"
+              autoComplete="off"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               rows={3}
@@ -537,14 +732,22 @@ export function EditPropertyScreen({
             </label>
             <input
               id="edit-listing"
+              name="listing-url"
+              autoComplete="url"
               value={listingUrl}
               onChange={(event) => setListingUrl(event.target.value)}
               inputMode="url"
               placeholder="https://"
+              aria-invalid={errors.listingUrl ? true : undefined}
+              aria-describedby={
+                errors.listingUrl ? "edit-listing-error" : undefined
+              }
               className={`${fieldClass} mt-2`}
             />
             {errorText("listingUrl") && (
-              <p className="mt-1 text-[10px] text-gold">{errorText("listingUrl")}</p>
+              <FieldError id="edit-listing-error" className="mt-1">
+                {errorText("listingUrl")}
+              </FieldError>
             )}
           </div>
 
@@ -554,6 +757,8 @@ export function EditPropertyScreen({
             </label>
             <textarea
               id="edit-notes"
+              name="notes"
+              autoComplete="off"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               rows={3}
@@ -569,6 +774,7 @@ export function EditPropertyScreen({
               </label>
               <input
                 id="edit-tour-date"
+                name="tour-date"
                 type="date"
                 value={tourDate ?? ""}
                 onChange={(event) => setTourDate(event.target.value)}
@@ -581,6 +787,7 @@ export function EditPropertyScreen({
               </label>
               <select
                 id="edit-tour-status"
+                name="tour-status"
                 value={tourStatus}
                 onChange={(event) =>
                   setTourStatus(event.target.value as TourStatus)
@@ -625,6 +832,7 @@ export function EditPropertyScreen({
                     {feature.kind === "boolean" ? (
                       <select
                         id={`fact-${feature.key}`}
+                        name={`fact-${feature.key}`}
                         data-feature-key={feature.key}
                         value={value === true ? "yes" : value === false ? "no" : "unknown"}
                         onChange={(event) =>
@@ -645,29 +853,17 @@ export function EditPropertyScreen({
                         <option value="no">{t("common.no")}</option>
                       </select>
                     ) : feature.kind === "number" ? (
-                      <input
-                        id={`fact-${feature.key}`}
-                        data-feature-key={feature.key}
-                        value={typeof value === "number" ? String(value) : value === null || value === undefined ? "" : String(value)}
-                        onChange={(event) => {
-                          const raw = event.target.value;
-                          if (!raw.trim()) {
-                            setFact(feature.key, null);
-                            return;
-                          }
-                          const parsed = Number(raw);
-                          setFact(feature.key, Number.isFinite(parsed) ? parsed : null);
-                        }}
-                        type="number"
-                        min={0}
-                        step="any"
-                        inputMode="decimal"
-                        className={`${fieldClass} mt-1.5`}
-                        aria-label={feature.label}
+                      <FactNumberInput
+                        featureKey={feature.key}
+                        label={feature.label}
+                        value={value}
+                        onChange={(next) => setFact(feature.key, next)}
                       />
                     ) : (
                       <input
                         id={`fact-${feature.key}`}
+                        name={`fact-${feature.key}`}
+                        autoComplete="off"
                         data-feature-key={feature.key}
                         value={value === null || value === undefined ? "" : String(value)}
                         onChange={(event) =>
@@ -711,8 +907,7 @@ export function EditPropertyScreen({
         )}
 
         <button
-          type="button"
-          onClick={() => save(false)}
+          type="submit"
           disabled={!address.trim() || !validation.valid}
           className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-olive py-3.5 text-[13px] font-medium text-cream transition-colors hover:bg-olive-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40 disabled:opacity-50"
         >
@@ -730,7 +925,7 @@ export function EditPropertyScreen({
                     : t("edit.save")}
         </button>
         {saveResult === "local" && (
-          <p className="mt-2 text-center text-[10px] leading-4 text-clay">
+          <p role="alert" className="mt-2 text-center text-[11px] leading-4 text-clay">
             {t("edit.savedLocal")}
           </p>
         )}
@@ -740,9 +935,11 @@ export function EditPropertyScreen({
           </p>
         )}
         {!validation.valid && (
-          <p className="mt-2 text-center text-[10px] text-gold">{t("edit.saveError")}</p>
+          <FieldError alert className="mt-2 text-center">
+            {t("edit.saveError")}
+          </FieldError>
         )}
-      </div>
+      </form>
     </div>
   );
 }

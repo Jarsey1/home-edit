@@ -21,6 +21,7 @@ import { PropertyPhoto } from "../property-photo";
 import { BackButton } from "../back-button";
 import { Sheet } from "../sheet";
 import { RemoveHomeDialog } from "../remove-home-dialog";
+import { ShareSummaryButton } from "../share-summary-button";
 import {
   CalendarIcon,
   CheckIcon,
@@ -30,7 +31,6 @@ import {
   MapPinIcon,
   PencilIcon,
   QuestionIcon,
-  ShareIcon,
   StarIcon,
   TrashIcon,
   XIcon,
@@ -82,7 +82,6 @@ export function PropertyScreen({
     tourNotes,
   } = useAppData();
   const { t, locale, number } = useI18n();
-  const [shareMessage, setShareMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourDateTime, setTourDateTime] = useState(
@@ -150,25 +149,6 @@ export function PropertyScreen({
     },
   ];
 
-  async function share() {
-    setShareMessage("");
-    const url = home.listingUrl;
-    if (!url) {
-      setShareMessage(t("property.shareUnavailable"));
-      return;
-    }
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: home.address, url });
-      } else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(url);
-        setShareMessage(t("property.shareCopied"));
-      }
-    } catch {
-      // The user dismissed the share sheet; nothing to do.
-    }
-  }
-
   function confirmRemove() {
     removeHome(home.id);
     setConfirmDelete(false);
@@ -197,14 +177,19 @@ export function PropertyScreen({
           <BackButton onClick={onBack} label={t("common.goBack")} />
 
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={share}
-              aria-label={t("property.share")}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-cream/40 bg-cream/90 text-olive backdrop-blur transition-colors hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cream/70"
-            >
-              <ShareIcon className="h-[17px] w-[17px]" />
-            </button>
+            <ShareSummaryButton
+              variant="icon"
+              homes={[
+                {
+                  address: home.address,
+                  city: home.city,
+                  matchPercent: score?.scoreRounded ?? null,
+                  disqualified: score?.disqualified ?? false,
+                  monthlyCost,
+                  price: home.price,
+                },
+              ]}
+            />
             <button
               type="button"
               onClick={() => toggleFavorite(home.id)}
@@ -270,12 +255,6 @@ export function PropertyScreen({
             {formatPriceOrPending(home.price, locale)}
           </p>
         </div>
-
-        {shareMessage && (
-          <p role="status" className="mt-2 text-[10px] text-muted">
-            {shareMessage}
-          </p>
-        )}
 
         <section className="mt-5 rounded-[22px] border border-line bg-white/55 p-4">
           <div className="flex items-start justify-between gap-3">

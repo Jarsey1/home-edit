@@ -37,6 +37,15 @@ import {
   type ScoreResult,
 } from "./scoring";
 import { hasSupabaseConfig, supabase } from "./supabase";
+import {
+  decodeMirror,
+  encodeMirror,
+  mirrorKey,
+  QueuedSaver,
+  stripInlinePhotos,
+  withTimeout,
+  type MirrorEnvelope,
+} from "./offline-mirror";
 import { removePhoto, signedPhotoUrls, uploadPhoto } from "./photo-storage";
 import type {
   BudgetSettings,
@@ -166,6 +175,18 @@ export type HomeUpdate = Partial<
   tourStatus?: TourStatus;
 };
 
+/**
+ * Result of an auth action. `error`/`errorCode` carry the raw Supabase
+ * values for mapping through `authErrorKey` (app/lib/auth.ts) — they are
+ * never shown to the user directly.
+ */
+export type AuthResult = {
+  ok: boolean;
+  error?: string;
+  errorCode?: string;
+  confirmationRequired?: boolean;
+};
+
 type AppData = Snapshot & {
   ready: boolean;
   status: SyncStatus;
@@ -174,27 +195,42 @@ type AppData = Snapshot & {
   authReady: boolean;
   accountReady: boolean;
   accountSynced: boolean;
+  /** Load, save or device-mirror degradation (kept for status copy). */
   accountSyncError: boolean;
+  authError: boolean;
+  retryAuth: () => void;
+  /** Account load failed and no device copy exists: retry UI, no app. */
+  accountLoadError: boolean;
+  /** A save failed; the app stays usable and the save is queued. */
+  accountSaveError: boolean;
+  /** Showing the device mirror because the account could not load. */
+  accountMirror: boolean;
+  /** Whether the device mirror copy is actually stored. */
+  mirrorSaved: boolean;
+  syncRetrying: boolean;
+  retryAccountSync: () => void;
   signIn: (
     email: string,
     password: string,
-  ) => Promise<{ ok: boolean; error?: string; confirmationRequired?: boolean }>;
-  signInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<AuthResult>;
+  signInWithGoogle: () => Promise<AuthResult>;
   signUp: (
     email: string,
     password: string,
-  ) => Promise<{ ok: boolean; error?: string; confirmationRequired?: boolean }>;
+  ) => Promise<AuthResult>;
   signOut: () => Promise<void>;
+  /** Mark onboarding finished so a zero-wishlist account stays in the app. */
+  dismissOnboarding: () => void;
   updateDisplayName: (
     name: string,
-  ) => Promise<{ ok: boolean; error?: string }>;
-  sendPasswordReset: () => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<AuthResult>;
+  sendPasswordReset: () => Promise<AuthResult>;
   requestPasswordReset: (
     email: string,
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<AuthResult>;
   resendConfirmation: (
     email: string,
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<AuthResult>;
   deleteAccount: () => Promise<{ ok: boolean; error?: string }>;
   v2Synced: boolean;
   saving: boolean;
@@ -1284,6 +1320,65 @@ function mergeDetails(home: Home, details: PropertyDetails | undefined): Home {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Device mirror (signed-in)                                                  */
+/* -------------------------------------------------------------------------- */
+
+type AccountPayload = ReturnType<typeof accountSnapshot>;
+
+const GET_SESSION_TIMEOUT_MS = 10_000;
+const ACCOUNT_IO_TIMEOUT_MS = 15_000;
+
+function writeMirror(
+  ownerId: string,
+  payload: AccountPayload,
+  pendingSync: boolean,
+): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.setItem(
+      mirrorKey(ownerId),
+      encodeMirror(ownerId, payload, pendingSync),
+    );
+    return true;
+  } catch {
+    // Quota: inline photo data URLs are the usual culprit. Retry without
+    // them; stored photos survive via photoPath.
+    try {
+      window.localStorage.setItem(
+        mirrorKey(ownerId),
+        encodeMirror(ownerId, stripInlinePhotos(payload), pendingSync),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function readMirror(
+  ownerId: string,
+): MirrorEnvelope<AccountPayload> | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return decodeMirror<AccountPayload>(
+      window.localStorage.getItem(mirrorKey(ownerId)),
+      ownerId,
+    );
+  } catch {
+    return null;
+  }
+}
+
+function clearMirror(ownerId: string | null) {
+  if (!ownerId || typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(mirrorKey(ownerId));
+  } catch {
+    // Storage blocked; nothing else to do.
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Provider                                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -1298,12 +1393,28 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(!hasSupabaseConfig);
   const [accountReady, setAccountReady] = useState(false);
   const [accountSynced, setAccountSynced] = useState(false);
-  const [accountSyncError, setAccountSyncError] = useState(false);
+  const [authError, setAuthError] = useState(false);
+  const [authNonce, setAuthNonce] = useState(0);
+  const [accountLoadError, setAccountLoadError] = useState(false);
+  const [accountSaveError, setAccountSaveError] = useState(false);
+  const [accountMirror, setAccountMirror] = useState(false);
+  const [mirrorSaved, setMirrorSaved] = useState(false);
+  const [syncRetrying, setSyncRetrying] = useState(false);
+  const [loadNonce, setLoadNonce] = useState(0);
+  const accountSyncError =
+    accountLoadError || accountSaveError || accountMirror;
   const budgetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = useRef(data);
   const accountReadyFor = useRef<string | null>(null);
   const photoRefreshFor = useRef<string | null>(null);
   const lastAuthUserId = useRef<string | null>(null);
+  const saverRef = useRef<{
+    userId: string;
+    saver: QueuedSaver<AccountPayload>;
+  } | null>(null);
+  // True while the mirror holds changes the server has not confirmed.
+  const mirrorDirtyRef = useRef(false);
+  const lastMirrorPayloadRef = useRef<string | null>(null);
   const ownerId = data.profile.id || DEFAULT_OWNER_ID;
   const userId = user?.id ?? null;
 
@@ -1311,16 +1422,38 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     dataRef.current = data;
   }, [data]);
 
+  const retryAuth = useCallback(() => {
+    setAuthError(false);
+    setAuthNonce((nonce) => nonce + 1);
+  }, []);
+
   useEffect(() => {
     if (!supabase) return;
     let cancelled = false;
-    void supabase.auth.getSession().then(({ data: session }) => {
-      if (cancelled) return;
-      const nextUser = session.session?.user ?? null;
-      lastAuthUserId.current = nextUser?.id ?? null;
-      setUser(nextUser);
-      setAuthReady(true);
-    });
+    // A hung getSession must not hang the app on the loading screen:
+    // after the timeout we surface a retry banner instead. A late
+    // resolution still wins and clears the error.
+    void withTimeout(
+      supabase.auth.getSession(),
+      GET_SESSION_TIMEOUT_MS,
+      "getSession",
+    )
+      .then(({ data: session }) => {
+        if (cancelled) return;
+        const nextUser = session.session?.user ?? null;
+        lastAuthUserId.current = nextUser?.id ?? null;
+        setUser(nextUser);
+        setAuthError(false);
+        setAuthReady(true);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.warn("Session check failed:", error);
+        // If onAuthStateChange already delivered a user, a slow
+        // getSession is not an error worth banner-ing.
+        if (!lastAuthUserId.current) setAuthError(true);
+        setAuthReady(true);
+      });
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         if (cancelled) return;
@@ -1328,10 +1461,17 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         if (lastAuthUserId.current !== (nextUser?.id ?? null)) {
           lastAuthUserId.current = nextUser?.id ?? null;
           accountReadyFor.current = null;
+          saverRef.current = null;
+          mirrorDirtyRef.current = false;
+          lastMirrorPayloadRef.current = null;
           setAccountReady(false);
           setAccountSynced(false);
-          setAccountSyncError(false);
+          setAccountLoadError(false);
+          setAccountSaveError(false);
+          setAccountMirror(false);
+          setMirrorSaved(false);
         }
+        if (nextUser) setAuthError(false);
         setUser(nextUser);
         setAuthReady(true);
       },
@@ -1340,97 +1480,175 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [authNonce]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  // Preserve the Supabase error code alongside the message so callers can
+  // map it to a translated string (authErrorKey) instead of showing raw
+  // English provider text. Thrown failures (e.g. network) are caught the
+  // same way.
+  const authFailure = useCallback(
+    (error: { message: string; code?: string } | unknown): AuthResult => {
+      if (error && typeof error === "object" && "message" in error) {
+        const { message, code } = error as {
+          message: string;
+          code?: string;
+        };
+        return { ok: false, error: message, errorCode: code };
+      }
+      return { ok: false, error: String(error) };
+    },
+    [],
+  );
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<AuthResult> => {
+      if (!supabase) {
+        return { ok: false, error: "Account sync is not configured." };
+      }
+      try {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        return error ? authFailure(error) : { ok: true };
+      } catch (error) {
+        return authFailure(error);
+      }
+    },
+    [authFailure],
+  );
+
+  const signInWithGoogle = useCallback(async (): Promise<AuthResult> => {
     if (!supabase) {
       return { ok: false, error: "Account sync is not configured." };
     }
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    return error ? { ok: false, error: error.message } : { ok: true };
-  }, []);
-
-  const signInWithGoogle = useCallback(async () => {
-    if (!supabase) {
-      return { ok: false, error: "Account sync is not configured." };
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          // Pin the return to this exact origin (production vs staging vs
+          // preview) instead of the Supabase project's default Site URL.
+          redirectTo:
+            typeof window === "undefined" ? undefined : window.location.origin,
+        },
+      });
+      return error ? authFailure(error) : { ok: true };
+    } catch (error) {
+      return authFailure(error);
     }
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo:
-          typeof window === "undefined" ? undefined : window.location.origin,
-      },
-    });
-    return error ? { ok: false, error: error.message } : { ok: true };
-  }, []);
+  }, [authFailure]);
 
-  const signUp = useCallback(async (email: string, password: string) => {
-    if (!supabase) {
-      return { ok: false, error: "Account sync is not configured." };
-    }
-    const { data: created, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-    });
-    if (error) return { ok: false, error: error.message };
-    return { ok: true, confirmationRequired: !created.session };
-  }, []);
+  const signUp = useCallback(
+    async (email: string, password: string): Promise<AuthResult> => {
+      if (!supabase) {
+        return { ok: false, error: "Account sync is not configured." };
+      }
+      try {
+        const { data: created, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            // Pin the confirmation link to this exact origin. Without it,
+            // Supabase falls back to the project's Site URL, which can send
+            // staging/preview signups to production (or vice versa).
+            emailRedirectTo:
+              typeof window === "undefined"
+                ? undefined
+                : window.location.origin,
+          },
+        });
+        if (error) return authFailure(error);
+        return { ok: true, confirmationRequired: !created.session };
+      } catch (error) {
+        return authFailure(error);
+      }
+    },
+    [authFailure],
+  );
 
   const updateDisplayName = useCallback(
-    async (name: string) => {
+    async (name: string): Promise<AuthResult> => {
       if (!supabase) {
         return { ok: false, error: "Account sync is not configured." };
       }
       const trimmed = name.trim();
       if (!trimmed) return { ok: false, error: "Enter a display name." };
-      const { error } = await supabase.auth.updateUser({
-        data: { display_name: trimmed },
-      });
-      return error ? { ok: false, error: error.message } : { ok: true };
+      try {
+        const { error } = await supabase.auth.updateUser({
+          data: { display_name: trimmed },
+        });
+        return error ? authFailure(error) : { ok: true };
+      } catch (error) {
+        return authFailure(error);
+      }
     },
-    [],
+    [authFailure],
   );
 
-  const requestPasswordReset = useCallback(async (email: string) => {
-    if (!supabase) {
-      return { ok: false, error: "Account sync is not configured." };
-    }
-    const trimmed = email.trim();
-    if (!trimmed) {
-      return { ok: false, error: "Enter your email address." };
-    }
-    const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
-      redirectTo:
-        typeof window === "undefined"
-          ? undefined
-          : `${window.location.origin}/reset-password`,
-    });
-    return error ? { ok: false, error: error.message } : { ok: true };
-  }, []);
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<AuthResult> => {
+      if (!supabase) {
+        return { ok: false, error: "Account sync is not configured." };
+      }
+      const trimmed = email.trim();
+      if (!trimmed) {
+        return { ok: false, error: "Enter your email address." };
+      }
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
+          redirectTo:
+            typeof window === "undefined"
+              ? undefined
+              : `${window.location.origin}/reset-password`,
+        });
+        return error ? authFailure(error) : { ok: true };
+      } catch (error) {
+        return authFailure(error);
+      }
+    },
+    [authFailure],
+  );
 
-  const sendPasswordReset = useCallback(async () => {
+  const sendPasswordReset = useCallback(async (): Promise<AuthResult> => {
     if (!user?.email) {
       return { ok: false, error: "No email account is available." };
     }
     return requestPasswordReset(user.email);
   }, [user, requestPasswordReset]);
 
-  const resendConfirmation = useCallback(async (email: string) => {
-    if (!supabase) {
-      return { ok: false, error: "Account sync is not configured." };
-    }
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email: email.trim(),
-      options: {
-        emailRedirectTo:
-          typeof window === "undefined" ? undefined : window.location.origin,
-      },
-    });
-    return error ? { ok: false, error: error.message } : { ok: true };
+  const resendConfirmation = useCallback(
+    async (email: string): Promise<AuthResult> => {
+      if (!supabase) {
+        return { ok: false, error: "Account sync is not configured." };
+      }
+      try {
+        const { error } = await supabase.auth.resend({
+          type: "signup",
+          email: email.trim(),
+          options: {
+            emailRedirectTo:
+              typeof window === "undefined"
+                ? undefined
+                : window.location.origin,
+          },
+        });
+        return error ? authFailure(error) : { ok: true };
+      } catch (error) {
+        return authFailure(error);
+      }
+    },
+    [authFailure],
+  );
+
+  const dismissOnboarding = useCallback(() => {
+    setData((current) =>
+      current.profile.onboardingDismissed
+        ? current
+        : {
+            ...current,
+            profile: { ...current.profile, onboardingDismissed: true },
+          },
+    );
   }, []);
 
   const deleteAccount = useCallback(async () => {
@@ -1453,6 +1671,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         error: payload.error ?? "Account deletion could not be completed.",
       };
     }
+    clearMirror(lastAuthUserId.current);
     setData(defaultSnapshot());
     await supabase.auth.signOut();
     return { ok: true };
@@ -1460,10 +1679,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
+    // The device mirror is private account data: it does not survive
+    // sign-out on a shared device.
+    clearMirror(lastAuthUserId.current);
+    saverRef.current = null;
+    mirrorDirtyRef.current = false;
+    lastMirrorPayloadRef.current = null;
     await supabase.auth.signOut();
     setAccountReady(false);
     setAccountSynced(false);
-    setAccountSyncError(false);
+    setAccountLoadError(false);
+    setAccountSaveError(false);
+    setAccountMirror(false);
+    setMirrorSaved(false);
   }, []);
 
   useEffect(() => {
@@ -1736,6 +1964,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   // Account sync: one private snapshot row per signed-in user. It is loaded
   // after the normal device/shared load so cloud data wins on a new device.
+  // A load failure falls back to this user's device mirror (read-only-ish:
+  // edits are kept in the mirror and queued, never pushed until a load
+  // succeeds, so a transient failure cannot overwrite the server copy).
+  // With no mirror, the page shows a load-failure retry screen.
   useEffect(() => {
     if (!supabase) return;
     if (!userId || !ready) return;
@@ -1745,53 +1977,116 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
     void (async () => {
       try {
-        const { data: row, error } = await supabase!
-          .from("account_snapshots")
-          .select("data")
-          .eq("owner_id", userId)
-          .maybeSingle();
+        const { data: row, error } = await withTimeout(
+          supabase!
+            .from("account_snapshots")
+            .select("data")
+            .eq("owner_id", userId)
+            .maybeSingle(),
+          ACCOUNT_IO_TIMEOUT_MS,
+          "account load",
+        );
         if (error) throw error;
         if (cancelled) return;
 
-        if (row?.data) {
-          setData((current) => applyAccountSnapshot(current, row.data));
-        } else {
-          const empty = emptyAccountSnapshot();
-          setData(empty);
-          const { error: seedError } = await supabase!
-            .from("account_snapshots")
-            .upsert(
+        if (mirrorDirtyRef.current) {
+          // Edits were made against the device mirror while sync was
+          // down. The server is reachable again (the select worked), so
+          // the queued re-save is an explicit, user-retried last write.
+          const payload = accountSnapshot(dataRef.current);
+          const { error: pushError } = await withTimeout(
+            supabase!.from("account_snapshots").upsert(
               {
                 owner_id: userId,
-                data: accountSnapshot(empty),
+                data: payload,
                 updated_at: new Date().toISOString(),
               },
               { onConflict: "owner_id" },
-            );
+            ),
+            ACCOUNT_IO_TIMEOUT_MS,
+            "account re-save",
+          );
+          if (pushError) throw pushError;
+          if (cancelled) return;
+          mirrorDirtyRef.current = false;
+          lastMirrorPayloadRef.current = JSON.stringify(payload);
+          setMirrorSaved(writeMirror(userId, payload, false));
+        } else if (row?.data) {
+          const next = applyAccountSnapshot(dataRef.current, row.data);
+          setData(next);
+          const payload = accountSnapshot(next);
+          lastMirrorPayloadRef.current = JSON.stringify(payload);
+          setMirrorSaved(writeMirror(userId, payload, false));
+        } else {
+          const empty = emptyAccountSnapshot();
+          setData(empty);
+          const payload = accountSnapshot(empty);
+          const { error: seedError } = await withTimeout(
+            supabase!.from("account_snapshots").upsert(
+              {
+                owner_id: userId,
+                data: payload,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "owner_id" },
+            ),
+            ACCOUNT_IO_TIMEOUT_MS,
+            "account seed",
+          );
           if (seedError) throw seedError;
+          if (cancelled) return;
+          lastMirrorPayloadRef.current = JSON.stringify(payload);
+          setMirrorSaved(writeMirror(userId, payload, false));
         }
         if (cancelled) return;
         accountReadyFor.current = userId;
         setAccountSynced(true);
-        setAccountSyncError(false);
+        setAccountLoadError(false);
+        setAccountSaveError(false);
+        setAccountMirror(false);
         setAccountReady(true);
       } catch (error) {
         if (cancelled) return;
         console.warn(
-          "Account snapshot sync unavailable. Run supabase/migrations/0004_account_snapshots.sql.",
+          "Account snapshot load unavailable. Run supabase/migrations/0004_account_snapshots.sql.",
           error,
         );
         accountReadyFor.current = null;
         setAccountSynced(false);
-        setAccountSyncError(true);
-        setAccountReady(false);
+        const mirror = readMirror(userId);
+        if (mirror) {
+          // Show the last known workspace instead of an error screen.
+          // accountReadyFor stays null, so autosave cannot push this
+          // possibly-stale copy over the server.
+          mirrorDirtyRef.current = mirror.pendingSync;
+          const applied = applyAccountSnapshot(
+            emptyAccountSnapshot(),
+            mirror.data,
+          );
+          // Compare future edits against the normalized applied
+          // snapshot, so normalization alone never marks it dirty.
+          lastMirrorPayloadRef.current = JSON.stringify(
+            accountSnapshot(applied),
+          );
+          setData(applied);
+          setMirrorSaved(true);
+          setAccountLoadError(false);
+          setAccountMirror(true);
+          setAccountReady(true);
+        } else {
+          setAccountMirror(false);
+          setAccountLoadError(true);
+          setAccountReady(false);
+        }
+      } finally {
+        if (!cancelled) setSyncRetrying(false);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [ready, userId]);
+  }, [ready, userId, loadNonce]);
 
   // Signed Storage URLs expire. Refresh them once per signed-in session after
   // the account snapshot (which contains only object paths) has loaded.
@@ -1802,7 +2097,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
-    if (!supabase || !userId || !accountReady) return;
+    if (!supabase || !userId || !accountReady || accountMirror) return;
     if (photoRefreshFor.current === userId) return;
     const items = data.homes
       .filter(
@@ -1836,42 +2131,127 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         console.warn("Supabase photo URL refresh failed:", error);
       }
     })();
-  }, [accountReady, data.homes, userId]);
+  }, [accountMirror, accountReady, data.homes, userId]);
 
+  const getSaver = useCallback(
+    (ownerId: string): QueuedSaver<AccountPayload> => {
+      if (saverRef.current?.userId === ownerId) return saverRef.current.saver;
+      const saver = new QueuedSaver<AccountPayload>(
+        async (payload) => {
+          const { error } = await withTimeout(
+            supabase!.from("account_snapshots").upsert(
+              {
+                owner_id: ownerId,
+                data: payload,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "owner_id" },
+            ),
+            ACCOUNT_IO_TIMEOUT_MS,
+            "account save",
+          );
+          if (error) throw error;
+        },
+        {
+          onSuccess: (payload) => {
+            if (lastAuthUserId.current !== ownerId) return;
+            setAccountSynced(true);
+            setAccountSaveError(false);
+            setSyncRetrying(false);
+            // Mark the mirror clean only if it still holds exactly the
+            // confirmed payload; newer edits stay pending.
+            if (
+              JSON.stringify(accountSnapshot(dataRef.current)) ===
+              JSON.stringify(payload)
+            ) {
+              lastMirrorPayloadRef.current = JSON.stringify(payload);
+              setMirrorSaved(writeMirror(ownerId, payload, false));
+            }
+          },
+          onFailure: (payload, error) => {
+            if (lastAuthUserId.current !== ownerId) return;
+            console.warn("Account snapshot save failed:", error);
+            // A save failure must not replace the app: banner + Retry,
+            // with the failed payload kept in the queue and the mirror.
+            setAccountSynced(false);
+            setAccountSaveError(true);
+            setSyncRetrying(false);
+            if (
+              JSON.stringify(accountSnapshot(dataRef.current)) ===
+              JSON.stringify(payload)
+            ) {
+              setMirrorSaved(writeMirror(ownerId, payload, true));
+            }
+          },
+        },
+      );
+      saverRef.current = { userId: ownerId, saver };
+      return saver;
+    },
+    [],
+  );
+
+  const retryAccountSync = useCallback(() => {
+    if (!userId) return;
+    setSyncRetrying(true);
+    if (accountMirror || accountLoadError) {
+      setLoadNonce((nonce) => nonce + 1);
+      return;
+    }
+    const saver = getSaver(userId);
+    if (!saver.retry()) {
+      saver.enqueue(accountSnapshot(dataRef.current));
+    }
+  }, [accountLoadError, accountMirror, getSaver, userId]);
+
+  // Reconnecting retries automatically: reload from mirror/load-error,
+  // or flush the queued save.
+  useEffect(() => {
+    if (!accountMirror && !accountLoadError && !accountSaveError) return;
+    const onOnline = () => retryAccountSync();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [accountLoadError, accountMirror, accountSaveError, retryAccountSync]);
+
+  // Autosave (debounced) through the queue. Only after a successful load
+  // for this user: mirror-mode edits are queued in the mirror instead.
   useEffect(() => {
     if (!supabase || !userId || !ready || !accountReady) return;
     if (accountReadyFor.current !== userId) return;
     const timer = window.setTimeout(() => {
-      void (async () => {
-        const { error } = await supabase!
-          .from("account_snapshots")
-          .upsert(
-            {
-              owner_id: userId,
-              data: accountSnapshot(data),
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "owner_id" },
-          );
-        if (error) {
-          console.warn("Account snapshot save failed:", error);
-          setAccountSynced(false);
-          setAccountSyncError(true);
-        } else {
-          setAccountSynced(true);
-          setAccountSyncError(false);
-        }
-      })();
+      getSaver(userId).enqueue(accountSnapshot(data));
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [accountReady, data, ready, userId]);
+  }, [accountReady, data, getSaver, ready, userId]);
+
+  // Signed-in device mirror: keep a per-user copy of the snapshot so an
+  // offline / failed load can show the workspace and queued edits
+  // survive a reload. Keyed by owner; never the legacy shared key.
+  useEffect(() => {
+    if (!userId || !ready) return;
+    if (accountReadyFor.current !== userId && !accountMirror) return;
+    const payload = accountSnapshot(data);
+    const payloadJson = JSON.stringify(payload);
+    // Already mirrored exactly (e.g. just loaded from the server):
+    // keep its pending flag instead of re-marking a clean copy pending.
+    if (payloadJson === lastMirrorPayloadRef.current) return;
+    if (accountMirror && payloadJson !== lastMirrorPayloadRef.current) {
+      mirrorDirtyRef.current = true;
+    }
+    lastMirrorPayloadRef.current = payloadJson;
+    const pendingSync = accountMirror
+      ? mirrorDirtyRef.current
+      : true; // until the queued saver confirms this exact payload
+    setMirrorSaved(writeMirror(userId, payload, pendingSync));
+  }, [accountMirror, data, ready, userId]);
 
   // Local mirror keeps device-only mode working across reloads, and protects
   // V2 data when the optional V2 tables have not been created yet.
   useEffect(() => {
     if (!ready) return;
-    // Signed-in data lives in the private account snapshot. A device mirror
-    // can contain stale demo defaults and must not be written or read.
+    // Signed-in data uses the per-user mirror above. The legacy shared
+    // key can contain stale demo defaults and must not be written or read
+    // for a signed-in account.
     if (userId) return;
     if (status !== "local" && v2Synced && evaluationsSynced) return;
     try {
@@ -2441,6 +2821,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         : [];
       setData((current) => ({
         ...current,
+        profile: { ...current.profile, onboardingDismissed: true },
         wishlists: [
           ...current.wishlists.map((entry) =>
             active ? { ...entry, isActive: false } : entry,
@@ -2558,7 +2939,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         }
         setData((current) => ({
           ...emptyAccountSnapshot(),
-          profile: current.profile,
+          // Stay in the app with zero wishlists; do not trap the user back
+          // on onboarding after an explicit start-fresh delete.
+          profile: { ...current.profile, onboardingDismissed: true },
         }));
         pushV2(() => supabase!.from("wishlists").delete().eq("id", wishlistId));
         return true;
@@ -3412,10 +3795,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       accountReady,
       accountSynced,
       accountSyncError,
+      authError,
+      retryAuth,
+      accountLoadError,
+      accountSaveError,
+      accountMirror,
+      mirrorSaved,
+      syncRetrying,
+      retryAccountSync,
       signIn,
       signInWithGoogle,
       signUp,
       signOut,
+      dismissOnboarding,
       updateDisplayName,
       sendPasswordReset,
       requestPasswordReset,
@@ -3523,10 +3915,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     accountReady,
     accountSynced,
     accountSyncError,
+    authError,
+    retryAuth,
+    accountLoadError,
+    accountSaveError,
+    accountMirror,
+    mirrorSaved,
+    syncRetrying,
+    retryAccountSync,
     signIn,
     signInWithGoogle,
     signUp,
     signOut,
+    dismissOnboarding,
     updateDisplayName,
     sendPasswordReset,
     requestPasswordReset,

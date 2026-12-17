@@ -42,13 +42,19 @@ export function TourNotesScreen({
   const [cons, setCons] = useState<string[]>(existing?.cons ?? []);
   const [saved, setSaved] = useState(Boolean(existing?.updatedAt));
   const [pendingHomeId, setPendingHomeId] = useState<string | null>(null);
+  const [listDraftsDirty, setListDraftsDirty] = useState({
+    pros: false,
+    cons: false,
+  });
   const homeSelectId = useId();
 
   const dirty =
     rating !== (existing?.rating ?? 0) ||
     notes !== (existing?.notes ?? "") ||
     JSON.stringify(pros) !== JSON.stringify(existing?.pros ?? []) ||
-    JSON.stringify(cons) !== JSON.stringify(existing?.cons ?? []);
+    JSON.stringify(cons) !== JSON.stringify(existing?.cons ?? []) ||
+    listDraftsDirty.pros ||
+    listDraftsDirty.cons;
   const pendingHome =
     pendingHomeId && pendingHomeId !== home.id
       ? homes.find((option) => option.id === pendingHomeId)
@@ -62,6 +68,11 @@ export function TourNotesScreen({
   function save() {
     saveTourNote(home.id, { rating, notes, pros, cons });
     setSaved(true);
+  }
+
+  function handleBack() {
+    if (dirty && !window.confirm(t("common.unsavedChanges"))) return;
+    onBack();
   }
 
   function requestHomeChange(nextId: string) {
@@ -85,7 +96,7 @@ export function TourNotesScreen({
   return (
     <div className="flex flex-1 flex-col">
       <header className="flex items-start gap-3 px-6 pt-8">
-        <BackButton onClick={onBack} label={t("common.goBack")} />
+        <BackButton onClick={handleBack} label={t("common.goBack")} />
         <div>
           <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
             {t("tour.eyebrow")}
@@ -107,6 +118,7 @@ export function TourNotesScreen({
         <div className="relative mt-2">
           <select
             id={homeSelectId}
+            name="tour-home"
             value={home.id}
             onChange={(event) => requestHomeChange(event.target.value)}
             aria-label={t("tour.chooseHome")}
@@ -230,6 +242,8 @@ export function TourNotesScreen({
             </span>
           </div>
           <textarea
+            name="tour-notes"
+            autoComplete="off"
             value={notes}
             onChange={(event) => {
               setNotes(event.target.value);
@@ -252,6 +266,13 @@ export function TourNotesScreen({
             setPros(items);
             setSaved(false);
           }}
+          onDraftDirtyChange={(draftDirty) =>
+            setListDraftsDirty((current) =>
+              current.pros === draftDirty
+                ? current
+                : { ...current, pros: draftDirty },
+            )
+          }
         />
 
         <ListEditor
@@ -264,6 +285,13 @@ export function TourNotesScreen({
             setCons(items);
             setSaved(false);
           }}
+          onDraftDirtyChange={(draftDirty) =>
+            setListDraftsDirty((current) =>
+              current.cons === draftDirty
+                ? current
+                : { ...current, cons: draftDirty },
+            )
+          }
         />
 
         <button
@@ -297,6 +325,7 @@ function ListEditor({
   placeholder,
   tone,
   className = "",
+  onDraftDirtyChange,
 }: {
   title: string;
   items: string[];
@@ -304,10 +333,16 @@ function ListEditor({
   placeholder: string;
   tone: "pro" | "con";
   className?: string;
+  onDraftDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState("");
   const [adding, setAdding] = useState(false);
+
+  function setDraft(next: string) {
+    setDraftState(next);
+    onDraftDirtyChange?.(next.trim() !== "");
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -324,7 +359,10 @@ function ListEditor({
         <h2 className="font-serif text-[19px] text-ink">{title}</h2>
         <button
           type="button"
-          onClick={() => setAdding((value) => !value)}
+          onClick={() => {
+            if (adding) setDraft("");
+            setAdding((value) => !value);
+          }}
           className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.12em] text-olive transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40"
         >
           <PlusIcon className="h-3 w-3" />
@@ -374,6 +412,8 @@ function ListEditor({
           >
             <input
               autoFocus
+              name={`tour-${tone}-draft`}
+              autoComplete="off"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder={placeholder}

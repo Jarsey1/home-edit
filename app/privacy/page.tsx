@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SUPPORT_EMAIL } from "../lib/support";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — The Next Home Edit",
@@ -13,7 +14,7 @@ export default function PrivacyPage() {
         The Next Home Edit
       </p>
       <h1 className="mt-2 font-serif text-[34px] leading-tight">Privacy Policy</h1>
-      <p className="mt-2 text-[12px] text-muted">Last updated December 15, 2026.</p>
+      <p className="mt-2 text-[12px] text-muted">Last updated December 16, 2026.</p>
 
       <div className="mt-6 space-y-5 text-[13px] leading-6 text-ink/85">
         <section>
@@ -45,6 +46,45 @@ export default function PrivacyPage() {
           </p>
         </section>
         <section>
+          <h2 className="font-serif text-[19px] text-ink">
+            Addresses you type
+          </h2>
+          <p>
+            When you search for or save a home, the address you type is sent
+            to the lookup providers below so they can answer that lookup.
+            They receive the address text needed for the request — not your
+            wishlist, notes, evaluations, budget, or account email.
+          </p>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5">
+            <li>
+              <strong>Google Places</strong> — address autocomplete
+              suggestions as you type.
+            </li>
+            <li>
+              <strong>Photon</strong> (OpenStreetMap-based) — fallback
+              address autocomplete when Google Places is unavailable.
+            </li>
+            <li>
+              <strong>Miami-Dade County public records</strong> — parcel
+              facts (such as beds, baths, square footage, and year built)
+              for addresses in Miami-Dade County.
+            </li>
+            <li>
+              <strong>RentCast</strong> — fallback property facts when the
+              county records have no match.
+            </li>
+            <li>
+              <strong>Google Street View Static and Maps Static</strong> —
+              the street-level or satellite photo shown for a saved home.
+            </li>
+          </ul>
+          <p className="mt-2">
+            Each provider handles the address under its own privacy policy.
+            If you do not want an address sent to these providers, do not
+            search for or save that home in the app.
+          </p>
+        </section>
+        <section>
           <h2 className="font-serif text-[19px] text-ink">Your choices</h2>
           <p>
             You can edit or delete individual homes, wishlists, and notes in
@@ -64,6 +104,21 @@ export default function PrivacyPage() {
             lender, and local authorities before making decisions.
           </p>
         </section>
+        {SUPPORT_EMAIL && (
+          <section>
+            <h2 className="font-serif text-[19px] text-ink">Contact</h2>
+            <p>
+              Questions about this policy or your data? Email us at{" "}
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="text-olive underline underline-offset-2"
+              >
+                {SUPPORT_EMAIL}
+              </a>
+              .
+            </p>
+          </section>
+        )}
         <section>
           <h2 className="font-serif text-[19px] text-ink">Changes</h2>
           <p>

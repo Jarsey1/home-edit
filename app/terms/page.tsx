@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SUPPORT_EMAIL } from "../lib/support";
 
 export const metadata: Metadata = {
   title: "Terms of Service — The Next Home Edit",
@@ -13,7 +14,7 @@ export default function TermsPage() {
         The Next Home Edit
       </p>
       <h1 className="mt-2 font-serif text-[34px] leading-tight">Terms of Service</h1>
-      <p className="mt-2 text-[12px] text-muted">Last updated December 15, 2026.</p>
+      <p className="mt-2 text-[12px] text-muted">Last updated December 16, 2026.</p>
 
       <div className="mt-6 space-y-5 text-[13px] leading-6 text-ink/85">
         <section>
@@ -71,6 +72,21 @@ export default function TermsPage() {
             based on app estimates or for indirect or consequential losses.
           </p>
         </section>
+        {SUPPORT_EMAIL && (
+          <section>
+            <h2 className="font-serif text-[19px] text-ink">Contact</h2>
+            <p>
+              Questions about these terms or the app? Email us at{" "}
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="text-olive underline underline-offset-2"
+              >
+                {SUPPORT_EMAIL}
+              </a>
+              .
+            </p>
+          </section>
+        )}
         <section>
           <h2 className="font-serif text-[19px] text-ink">Ending use</h2>
           <p>

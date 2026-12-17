@@ -154,6 +154,13 @@ export type UserProfile = {
   name: string;
   preferredLanguage: LocaleCode;
   createdAt: string;
+  /**
+   * Set once the user finishes onboarding (creates a wishlist, chooses to
+   * explore without one, or deletes their last wishlist). While set, an
+   * account with zero wishlists stays in the app instead of being trapped
+   * back on the onboarding screen. Persisted in the account snapshot.
+   */
+  onboardingDismissed?: boolean;
 };
 
 export const DEFAULT_OWNER_ID = "shared";

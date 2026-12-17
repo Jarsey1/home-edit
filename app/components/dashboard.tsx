@@ -201,11 +201,13 @@ export function Dashboard({
                 {t("dashboard.activeWishlist")}
               </span>
               <span className="mt-1 block truncate font-serif text-[22px] leading-tight tracking-[-0.01em] text-ink">
-                {activeName || t("wishlist.noRequirements")}
+                {activeName || t("wishlist.noWishlist")}
               </span>
             </span>
             <span className="shrink-0 rounded-full bg-white/60 px-2.5 py-1 text-[9px] uppercase tracking-[0.1em] text-muted">
-              {t("wishlist.active")}
+              {activeWishlist
+                ? t("wishlist.active")
+                : t("dashboard.createWishlist")}
             </span>
           </button>
 

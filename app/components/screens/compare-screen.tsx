@@ -26,6 +26,8 @@ import {
   formatPriceOrPending,
 } from "../../lib/homes";
 import { parsePropertyLocation } from "../../lib/locations";
+import { isMoneyFeatureKey, parseMoneyInput } from "../../lib/money-input";
+import { parseNumericInput } from "../../lib/validation";
 import {
   translatePropertyType,
   translateRequirementName,
@@ -50,7 +52,10 @@ import {
   type FactValue,
   type WishlistRequirement,
 } from "../../lib/v2-types";
+import { FieldError } from "../field-error";
+import { MoneyInput } from "../money-input";
 import { PropertyPhoto } from "../property-photo";
+import { ShareSummaryButton } from "../share-summary-button";
 import { Sheet } from "../sheet";
 import { RemoveHomeDialog } from "../remove-home-dialog";
 import {
@@ -908,6 +913,20 @@ export function CompareScreen({
             {t("compare.currentWishlist", { name: activeName })}
           </p>
         )}
+        {entries.length > 0 && (
+          <div className="mt-3">
+            <ShareSummaryButton
+              homes={entries.map((entry) => ({
+                address: entry.home.address,
+                city: entry.home.city,
+                matchPercent: entry.score.scoreRounded,
+                disqualified: entry.score.disqualified,
+                monthlyCost: entry.monthlyCost,
+                price: entry.home.price,
+              }))}
+            />
+          </div>
+        )}
       </header>
 
       {ready && !hasScoredRequirements && (
@@ -1042,7 +1061,7 @@ export function CompareScreen({
                 {t("compare.selectHint")}
               </p>
               {selectionMessage && (
-                <p role="status" className="mt-1 text-[9.5px] text-gold">
+                <p role="alert" className="mt-1 text-[11px] leading-4 text-clay">
                   {selectionMessage}
                 </p>
               )}
@@ -1237,6 +1256,8 @@ export function CompareScreen({
                     >
                       <input
                         autoFocus
+                        name="comparison-note"
+                        autoComplete="off"
                         value={noteDraft}
                         onChange={(event) => setNoteDraft(event.target.value)}
                         placeholder={t("compare.notePlaceholder")}
@@ -1503,10 +1524,12 @@ function factKind(requirement: WishlistRequirement) {
 function InlineFactEditor({
   kind,
   label,
+  featureKey,
   onSave,
 }: {
   kind: "number" | "boolean";
   label: string;
+  featureKey: string;
   onSave: (value: FactValue) => Promise<boolean>;
 }) {
   const { t } = useI18n();
@@ -1518,6 +1541,7 @@ function InlineFactEditor({
     return (
       <div className="mt-1.5">
         <select
+          name={`fact-${featureKey}`}
           value={choice}
           aria-label={label}
           disabled={busy}
@@ -1540,42 +1564,75 @@ function InlineFactEditor({
     );
   }
 
-  const parsed = Number(text.replace(",", "."));
-  const valid = text.trim() !== "" && Number.isFinite(parsed);
+  const isMoney = isMoneyFeatureKey(featureKey);
+  const parsed = isMoney ? parseMoneyInput(text) : parseNumericInput(text);
+  const valid = parsed.value !== null;
+  const showError = text.trim() !== "" && !valid;
+  const errorId = `fact-${featureKey}-error`;
+  const inputClassName =
+    "min-h-10 min-w-0 flex-1 rounded-xl border border-line bg-white/75 px-3 text-[11px] tabular-nums text-ink outline-none placeholder:text-muted/50 focus:border-olive/35 focus:ring-2 focus:ring-olive/15 disabled:opacity-60";
 
   async function save() {
-    if (!valid || busy) return;
+    if (!valid || busy || parsed.value === null) return;
     setBusy(true);
-    const ok = await onSave(parsed);
+    const ok = await onSave(parsed.value);
     setBusy(false);
     if (ok) setText("");
   }
 
+  function handleKeyDown(event: { key: string; preventDefault: () => void }) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void save();
+    }
+  }
+
   return (
-    <div className="mt-1.5 flex items-center gap-2">
-      <input
-        value={text}
-        aria-label={label}
-        inputMode="decimal"
-        placeholder={t("compare.enterValue")}
-        disabled={busy}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            void save();
-          }
-        }}
-        className="min-h-10 min-w-0 flex-1 rounded-xl border border-line bg-white/75 px-3 text-[11px] tabular-nums text-ink outline-none placeholder:text-muted/50 focus:border-olive/35 focus:ring-2 focus:ring-olive/15 disabled:opacity-60"
-      />
-      <button
-        type="button"
-        onClick={() => void save()}
-        disabled={!valid || busy}
-        className="min-h-10 shrink-0 rounded-full bg-olive px-3 text-[10px] font-medium text-cream disabled:opacity-40"
-      >
-        {t("common.save")}
-      </button>
+    <div className="mt-1.5">
+      <div className="flex items-center gap-2">
+        {isMoney ? (
+          <MoneyInput
+            name={`fact-${featureKey}`}
+            value={text}
+            onValueChange={setText}
+            onKeyDown={handleKeyDown}
+            aria-label={label}
+            aria-invalid={showError || undefined}
+            aria-describedby={showError ? errorId : undefined}
+            placeholder={t("compare.enterValue")}
+            disabled={busy}
+            className={inputClassName}
+          />
+        ) : (
+          <input
+            name={`fact-${featureKey}`}
+            autoComplete="off"
+            value={text}
+            aria-label={label}
+            aria-invalid={showError || undefined}
+            aria-describedby={showError ? errorId : undefined}
+            inputMode="decimal"
+            placeholder={t("compare.enterValue")}
+            disabled={busy}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={handleKeyDown}
+            className={inputClassName}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={!valid || busy}
+          className="min-h-10 shrink-0 rounded-full bg-olive px-3 text-[10px] font-medium text-cream disabled:opacity-40"
+        >
+          {t("common.save")}
+        </button>
+      </div>
+      {showError && (
+        <FieldError id={errorId} alert className="mt-1">
+          {t("add.invalidNumber")}
+        </FieldError>
+      )}
     </div>
   );
 }
@@ -1892,6 +1949,7 @@ function MissingInfoSheet({
                             <InlineFactEditor
                               kind={inlineKind}
                               label={requirementName}
+                              featureKey={row.requirement.featureKey}
                               onSave={(value) =>
                                 saveFact(
                                   row.requirement.featureKey,
