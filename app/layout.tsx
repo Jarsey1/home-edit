@@ -21,12 +21,30 @@ const playfair = Playfair_Display({
   weight: ["400", "500", "600"],
 });
 
-// The saved language cookie decides <html lang> before paint; on a first
-// visit (no cookie) the device's Accept-Language is used instead.
+const SITE_DESCRIPTION =
+  "Add homes you're considering — we score them against your must-haves and true monthly cost. No listings, no agents.";
+
 export const metadata: Metadata = {
+  // Absolute base for share-preview URLs (og:image etc. from the
+  // opengraph-image / twitter-image file conventions).
+  metadataBase: new URL("https://home-edit.jarsey1.workers.dev"),
   title: "The Next Home Edit",
-  description: "Your home search, organized.",
+  description: SITE_DESCRIPTION,
   applicationName: "The Next Home Edit",
+  openGraph: {
+    type: "website",
+    siteName: "The Next Home Edit",
+    title: "The Next Home Edit",
+    description: SITE_DESCRIPTION,
+    url: "/",
+    locale: "en_US",
+    alternateLocale: ["es_US"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "The Next Home Edit",
+    description: SITE_DESCRIPTION,
+  },
   appleWebApp: {
     capable: true,
     title: "Home Edit",
@@ -45,6 +63,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// The saved language cookie decides <html lang> before paint; on a first
+// visit (no cookie) the device's Accept-Language is used instead.
 export default async function RootLayout({
   children,
 }: LayoutProps<"/">) {

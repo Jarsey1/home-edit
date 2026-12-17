@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useAppData } from "../../lib/app-data";
 import { useI18n } from "../../lib/i18n";
 
@@ -8,10 +9,11 @@ export function OnboardingScreen({
 }: {
   onStart: (destination: "home" | "wishlist") => void;
 }) {
-  const { createWishlist } = useAppData();
+  const { createWishlist, dismissOnboarding, user, signOut } = useAppData();
   const { t } = useI18n();
+  const [signingOut, setSigningOut] = useState(false);
 
-  function create(destination: "home" | "wishlist") {
+  function create() {
     const wishlist = createWishlist(
       t("onboarding.wishlistName"),
       null,
@@ -19,7 +21,21 @@ export function OnboardingScreen({
       true,
     );
     if (!wishlist) return;
-    onStart(destination);
+    onStart("wishlist");
+  }
+
+  function explore() {
+    // Explore for real: enter the app with zero wishlists. Nothing is
+    // seeded; a wishlist can be created later from the Wishlist tab.
+    dismissOnboarding();
+    onStart("home");
+  }
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    await signOut();
+    // The welcome screen takes over once the session clears.
   }
 
   return (
@@ -40,34 +56,37 @@ export function OnboardingScreen({
         <p className="mt-3 text-center text-[12px] leading-5 text-muted">
           {t("onboarding.body")}
         </p>
-
-        <ol className="mx-auto mt-7 max-w-[300px] space-y-2 text-left">
-          {[t("onboarding.step1"), t("onboarding.step2"), t("onboarding.step3")].map(
-            (step, index) => (
-              <li key={step} className="flex items-center gap-2.5 text-[11.5px] text-muted">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-parchment text-[10px] font-medium text-olive">
-                  {index + 1}
-                </span>
-                {step}
-              </li>
-            ),
-          )}
-        </ol>
+        {user?.email && (
+          <p className="mt-2 text-center text-[11px] leading-4 text-muted">
+            {t("more.accountSignedInAs", { email: user.email })}
+          </p>
+        )}
 
         <div className="mt-8 space-y-2.5">
           <button
             type="button"
-            onClick={() => create("wishlist")}
+            onClick={create}
             className="min-h-11 w-full rounded-full bg-olive px-4 text-[12px] font-medium text-cream"
           >
             {t("onboarding.createWishlist")}
           </button>
           <button
             type="button"
-            onClick={() => create("home")}
+            onClick={explore}
             className="min-h-11 w-full rounded-full border border-line bg-white/60 px-4 text-[12px] font-medium text-ink"
           >
             {t("onboarding.explore")}
+          </button>
+          <p className="pt-1 text-center text-[10px] leading-4 text-muted">
+            {t("onboarding.exploreHint")}
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            disabled={signingOut}
+            className="min-h-11 w-full rounded-full px-4 text-[11px] font-medium text-muted underline decoration-muted/40 underline-offset-2 disabled:opacity-50"
+          >
+            {signingOut ? t("welcome.working") : t("more.signOut")}
           </button>
         </div>
       </div>

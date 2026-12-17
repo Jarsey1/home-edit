@@ -20,6 +20,8 @@ import {
 import { normalizeListingUrl, validateHomeDraft } from "../../lib/validation";
 import { findState, US_STATES } from "../../lib/us-states";
 import { BackButton } from "../back-button";
+import { FieldError } from "../field-error";
+import { MoneyInput } from "../money-input";
 import { PhotoInput } from "../photo-input";
 import {
   CheckIcon,
@@ -522,10 +524,36 @@ export function AddHomeScreen({
     onAdded(home.id);
   }
 
+  const dirty =
+    Boolean(selected) ||
+    query.trim() !== "" ||
+    stateCode !== "" ||
+    city.trim() !== "" ||
+    price.trim() !== "" ||
+    beds.trim() !== "" ||
+    baths.trim() !== "" ||
+    sqft.trim() !== "" ||
+    lot.trim() !== "" ||
+    yearBuilt.trim() !== "" ||
+    garageCars.trim() !== "" ||
+    hoa.trim() !== "" ||
+    pool !== "unknown" ||
+    gated !== "unknown" ||
+    listingUrl.trim() !== "" ||
+    notes.trim() !== "" ||
+    photo !== null;
+
+  function handleBack() {
+    if (dirty && !saving && !window.confirm(t("common.unsavedChanges"))) {
+      return;
+    }
+    onBack();
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <header className="flex items-start gap-3 px-6 pt-8">
-        <BackButton onClick={onBack} label={t("common.goBack")} />
+        <BackButton onClick={handleBack} label={t("common.goBack")} />
         <div>
           <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
             {t("add.eyebrow")}
@@ -554,6 +582,8 @@ export function AddHomeScreen({
             <div className="relative mt-2">
               <select
                 id={stateId}
+                name="state"
+                autoComplete="address-level1"
                 value={stateCode}
                 onChange={(event) => changeState(event.target.value)}
                 className="w-full appearance-none rounded-2xl border border-line bg-white/60 py-3 pl-4 pr-10 text-[13px] text-ink outline-none transition-colors focus:border-olive/35 focus:ring-2 focus:ring-olive/15"
@@ -588,6 +618,7 @@ export function AddHomeScreen({
               <input
                 ref={inputRef}
                 id={addressId}
+                name="street-address"
                 value={query}
                 onChange={(event) => changeQuery(event.target.value)}
                 onKeyDown={handleKeyDown}
@@ -607,6 +638,8 @@ export function AddHomeScreen({
                   activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined
                 }
                 aria-label={t("add.streetAddress")}
+                aria-invalid={duplicate || undefined}
+                aria-describedby={duplicate ? "add-duplicate-error" : undefined}
                 autoComplete="off"
                 autoFocus
                 placeholder={t("add.streetPlaceholder")}
@@ -727,11 +760,13 @@ export function AddHomeScreen({
           )}
 
           {duplicate && (
-            <p className="mt-2 text-[11px] text-gold">{t("add.duplicate")}</p>
+            <FieldError id="add-duplicate-error" alert className="mt-2">
+              {t("add.duplicate")}
+            </FieldError>
           )}
 
           {nearDuplicate && (
-            <p className="mt-2 text-[11px] leading-4 text-gold">
+            <p className="mt-2 text-[11px] leading-4 text-clay">
               {t("add.nearDuplicate", { address: nearDuplicate.address })}
             </p>
           )}
@@ -748,6 +783,8 @@ export function AddHomeScreen({
             </label>
             <input
               id={cityId}
+              name="city"
+              autoComplete="address-level2"
               value={city}
               onChange={(event) => changeCity(event.target.value)}
               type="text"
@@ -868,17 +905,24 @@ export function AddHomeScreen({
             <div className="mt-3 grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="text-[10px] text-muted">{t("add.price")}</span>
-                <input
+                <MoneyInput
+                  id="add-price"
+                  name="price"
                   value={price}
-                  onChange={(event) => setPrice(event.target.value)}
-                  type="number"
-                  min={0}
-                  step="any"
-                  inputMode="numeric"
-                  placeholder="850000"
+                  onValueChange={setPrice}
+                  placeholder="850,000"
                   aria-label={t("add.price")}
+                  aria-invalid={draftValidation.errors.price ? true : undefined}
+                  aria-describedby={
+                    draftValidation.errors.price ? "add-price-error" : undefined
+                  }
                   className={`${fieldClass} mt-1.5`}
                 />
+                {draftValidation.errors.price && (
+                  <FieldError id="add-price-error" className="mt-1">
+                    {t("add.invalidPrice")}
+                  </FieldError>
+                )}
               </label>
 
               <label className="block">
@@ -886,8 +930,15 @@ export function AddHomeScreen({
                   {t("add.squareFeet")}
                 </span>
                 <input
+                  id="add-sqft"
+                  name="sqft"
+                  autoComplete="off"
                   value={sqft}
                   onChange={(event) => setSqft(event.target.value)}
+                  aria-invalid={draftValidation.errors.sqft ? true : undefined}
+                  aria-describedby={
+                    draftValidation.errors.sqft ? "add-sqft-error" : undefined
+                  }
                   type="number"
                   min={0}
                   step={1}
@@ -896,13 +947,25 @@ export function AddHomeScreen({
                   aria-label={t("add.squareFeet")}
                   className={`${fieldClass} mt-1.5`}
                 />
+                {draftValidation.errors.sqft && (
+                  <FieldError id="add-sqft-error" className="mt-1">
+                    {t("add.invalidNumber")}
+                  </FieldError>
+                )}
               </label>
 
               <label className="block">
                 <span className="text-[10px] text-muted">{t("add.beds")}</span>
                 <input
+                  id="add-beds"
+                  name="beds"
+                  autoComplete="off"
                   value={beds}
                   onChange={(event) => setBeds(event.target.value)}
+                  aria-invalid={draftValidation.errors.beds ? true : undefined}
+                  aria-describedby={
+                    draftValidation.errors.beds ? "add-beds-error" : undefined
+                  }
                   type="number"
                   min={0}
                   step={1}
@@ -911,13 +974,25 @@ export function AddHomeScreen({
                   aria-label={t("common.bedrooms")}
                   className={`${fieldClass} mt-1.5`}
                 />
+                {draftValidation.errors.beds && (
+                  <FieldError id="add-beds-error" className="mt-1">
+                    {t("add.invalidNumber")}
+                  </FieldError>
+                )}
               </label>
 
               <label className="block">
                 <span className="text-[10px] text-muted">{t("add.baths")}</span>
                 <input
+                  id="add-baths"
+                  name="baths"
+                  autoComplete="off"
                   value={baths}
                   onChange={(event) => setBaths(event.target.value)}
+                  aria-invalid={draftValidation.errors.baths ? true : undefined}
+                  aria-describedby={
+                    draftValidation.errors.baths ? "add-baths-error" : undefined
+                  }
                   type="number"
                   min={0}
                   step={0.5}
@@ -926,13 +1001,29 @@ export function AddHomeScreen({
                   aria-label={t("common.bathrooms")}
                   className={`${fieldClass} mt-1.5`}
                 />
+                {draftValidation.errors.baths && (
+                  <FieldError id="add-baths-error" className="mt-1">
+                    {t("add.invalidNumber")}
+                  </FieldError>
+                )}
               </label>
 
               <label className="block">
                 <span className="text-[10px] text-muted">{t("add.garage")}</span>
                 <input
+                  id="add-garage"
+                  name="garage"
+                  autoComplete="off"
                   value={garageCars}
                   onChange={(event) => setGarageCars(event.target.value)}
+                  aria-invalid={
+                    draftValidation.errors.garageCars ? true : undefined
+                  }
+                  aria-describedby={
+                    draftValidation.errors.garageCars
+                      ? "add-garage-error"
+                      : undefined
+                  }
                   type="number"
                   min={0}
                   step={1}
@@ -942,35 +1033,38 @@ export function AddHomeScreen({
                   className={`${fieldClass} mt-1.5`}
                 />
                 {draftValidation.errors.garageCars && (
-                  <span className="mt-1 block text-[10px] text-gold">
+                  <FieldError id="add-garage-error" className="mt-1">
                     {t("add.invalidNumber")}
-                  </span>
+                  </FieldError>
                 )}
               </label>
 
               <label className="block">
                 <span className="text-[10px] text-muted">{t("add.hoa")}</span>
-                <input
+                <MoneyInput
+                  id="add-hoa"
+                  name="hoa"
                   value={hoa}
-                  onChange={(event) => setHoa(event.target.value)}
-                  type="number"
-                  min={0}
-                  step={10}
-                  inputMode="numeric"
+                  onValueChange={setHoa}
                   placeholder="350"
                   aria-label={t("add.hoa")}
+                  aria-invalid={draftValidation.errors.hoa ? true : undefined}
+                  aria-describedby={
+                    draftValidation.errors.hoa ? "add-hoa-error" : undefined
+                  }
                   className={`${fieldClass} mt-1.5`}
                 />
                 {draftValidation.errors.hoa && (
-                  <span className="mt-1 block text-[10px] text-gold">
+                  <FieldError id="add-hoa-error" className="mt-1">
                     {t("add.invalidNumber")}
-                  </span>
+                  </FieldError>
                 )}
               </label>
 
               <label className="block">
                 <span className="text-[10px] text-muted">{t("add.pool")}</span>
                 <select
+                  name="pool"
                   value={pool}
                   onChange={(event) =>
                     setPool(event.target.value as "unknown" | "yes" | "no")
@@ -987,6 +1081,7 @@ export function AddHomeScreen({
               <label className="block">
                 <span className="text-[10px] text-muted">{t("add.gated")}</span>
                 <select
+                  name="gated"
                   value={gated}
                   onChange={(event) =>
                     setGated(event.target.value as "unknown" | "yes" | "no")
@@ -1008,16 +1103,27 @@ export function AddHomeScreen({
                   <span className="text-muted">{t("add.optional")}</span>
                 </span>
                 <input
+                  id="add-listing-url"
+                  name="listing-url"
+                  autoComplete="url"
                   value={listingUrl}
                   onChange={(event) => setListingUrl(event.target.value)}
                   inputMode="url"
                   placeholder="https://"
+                  aria-invalid={
+                    draftValidation.errors.listingUrl ? true : undefined
+                  }
+                  aria-describedby={
+                    draftValidation.errors.listingUrl
+                      ? "add-listing-url-error"
+                      : undefined
+                  }
                   className={`${fieldClass} mt-1.5`}
                 />
                 {draftValidation.errors.listingUrl && (
-                  <span className="mt-1 block text-[10px] text-gold">
+                  <FieldError id="add-listing-url-error" className="mt-1">
                     {t("edit.invalidUrl")}
-                  </span>
+                  </FieldError>
                 )}
               </label>
             </div>
@@ -1033,6 +1139,8 @@ export function AddHomeScreen({
                   <span className="text-muted">{t("add.optional")}</span>
                 </span>
                 <textarea
+                  name="notes"
+                  autoComplete="off"
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                   rows={2}
@@ -1045,10 +1153,6 @@ export function AddHomeScreen({
               {t("add.factsHint")}
             </p>
           </fieldset>
-
-          {draftValidation.errors.price && (
-            <p className="mt-2 text-[10px] text-gold">{t("add.invalidPrice")}</p>
-          )}
 
           {confirmSuspicious && (
             <div
@@ -1090,7 +1194,7 @@ export function AddHomeScreen({
           {error && (
             <p
               role="alert"
-              className="mt-5 rounded-2xl border border-gold/35 bg-gold/10 px-4 py-3 text-[11.5px] leading-5 text-ink/85"
+              className="mt-5 rounded-2xl border border-clay/35 bg-clay/[0.07] px-4 py-3 text-[11.5px] leading-5 text-clay"
             >
               {t(error)}
             </p>

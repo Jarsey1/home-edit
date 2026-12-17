@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useAppData } from "../../lib/app-data";
 import { formatExcludedCity } from "../../lib/locations";
 import { translateWishlistName, useI18n } from "../../lib/i18n";
 import { BackButton } from "../back-button";
+import { FieldError } from "../field-error";
 import { PlusIcon, TrashIcon } from "../icons";
 
 const fieldClass =
@@ -22,6 +23,11 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
   const [region, setRegion] = useState("");
   const [country, setCountry] = useState("United States");
   const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
+  const [missing, setMissing] = useState<{ city: boolean; region: boolean }>({
+    city: false,
+    region: false,
+  });
 
   const wishlistName = activeWishlist
     ? translateWishlistName(activeWishlist.name, locale)
@@ -29,18 +35,27 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
   const excludedCities = activeWishlist?.excludedCities ?? [];
   const visibleRequirementCount = activeRequirements.length;
 
-  function add() {
-    if (!activeWishlist) return;
+  function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeWishlist) {
+      setMessageIsError(true);
+      setMessage(t("cities.noWishlist"));
+      return;
+    }
     if (!city.trim() || !region.trim()) {
+      setMissing({ city: !city.trim(), region: !region.trim() });
+      setMessageIsError(true);
       setMessage(t("cities.required"));
       return;
     }
+    setMissing({ city: false, region: false });
     const result = addExcludedCity(activeWishlist.id, {
       city,
       region,
       country,
     });
     if (!result.ok) {
+      setMessageIsError(true);
       setMessage(
         result.reason === "duplicate"
           ? t("cities.duplicate")
@@ -50,7 +65,14 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
     }
     setCity("");
     setRegion("");
+    setMessageIsError(false);
     setMessage(t("cities.added"));
+  }
+
+  function clearMessage() {
+    setMessage("");
+    setMessageIsError(false);
+    setMissing({ city: false, region: false });
   }
 
   return (
@@ -88,6 +110,7 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
             {t("cities.addHint")}
           </p>
 
+          <form onSubmit={add}>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label className="col-span-2 block">
               <span className="text-[10px] text-muted">
@@ -95,11 +118,16 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
               </span>
               <input
                 id="excluded-city"
+                name="city"
                 value={city}
                 onChange={(event) => {
                   setCity(event.target.value);
-                  setMessage("");
+                  clearMessage();
                 }}
+                aria-invalid={missing.city || undefined}
+                aria-describedby={
+                  messageIsError ? "cities-error" : undefined
+                }
                 placeholder={t("cities.cityPlaceholder")}
                 className={`${fieldClass} mt-1.5`}
                 autoComplete="address-level2"
@@ -111,11 +139,16 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
               </span>
               <input
                 id="excluded-region"
+                name="region"
                 value={region}
                 onChange={(event) => {
                   setRegion(event.target.value);
-                  setMessage("");
+                  clearMessage();
                 }}
+                aria-invalid={missing.region || undefined}
+                aria-describedby={
+                  messageIsError ? "cities-error" : undefined
+                }
                 placeholder={t("cities.regionPlaceholder")}
                 className={`${fieldClass} mt-1.5`}
                 autoComplete="address-level1"
@@ -127,10 +160,11 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
               </span>
               <input
                 id="excluded-country"
+                name="country"
                 value={country}
                 onChange={(event) => {
                   setCountry(event.target.value);
-                  setMessage("");
+                  clearMessage();
                 }}
                 placeholder={t("cities.countryPlaceholder")}
                 className={`${fieldClass} mt-1.5`}
@@ -140,25 +174,24 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
           </div>
 
           <button
-            type="button"
-            onClick={add}
+            type="submit"
             className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-olive px-4 text-[11px] font-medium text-cream"
           >
             <PlusIcon className="h-3.5 w-3.5" />
             {t("cities.add")}
           </button>
 
-          {message && (
-            <p
-              role="status"
-              className={[
-                "mt-2 text-[10px] leading-4",
-                message === t("cities.added") ? "text-olive" : "text-gold",
-              ].join(" ")}
-            >
-              {message}
-            </p>
-          )}
+          {message &&
+            (messageIsError ? (
+              <FieldError id="cities-error" alert className="mt-2">
+                {message}
+              </FieldError>
+            ) : (
+              <p role="status" className="mt-2 text-[11px] leading-4 text-olive">
+                {message}
+              </p>
+            ))}
+          </form>
         </section>
 
         <section className="mt-5">
@@ -200,7 +233,7 @@ export function CitiesScreen({ onBack }: { onBack: () => void }) {
                     onClick={() => {
                       if (activeWishlist) {
                         removeExcludedCity(activeWishlist.id, excluded.id);
-                        setMessage("");
+                        clearMessage();
                       }
                     }}
                     aria-label={t("cities.removeAria", {

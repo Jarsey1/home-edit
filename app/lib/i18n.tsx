@@ -65,6 +65,8 @@ export const en = {
   "common.saving": "Saving…",
   "common.loadingData": "Loading your data…",
   "common.select": "Select",
+  "common.unsavedChanges":
+    "You have unsaved changes. Leave without saving?",
 
   "nav.home": "Home",
   "nav.homes": "Homes",
@@ -213,7 +215,7 @@ export const en = {
   "compare.changeWishlist": "Change wishlist",
   "compare.propertyValue": "Property value",
   "compare.enterValue": "Enter a number",
-  "compare.factSavedDevice": "Saved on this device.",
+  "compare.factSavedDevice": "Saved on this device — sync pending.",
   "compare.factSavedShared": "Saved to the shared list.",
   "compare.factSavedAccount": "Saved. Syncing to your account.",
   "compare.factSaveError": "Could not save this value. Please try again.",
@@ -315,7 +317,11 @@ export const en = {
   "install.iosStep3": "“Add to Home Screen”",
   "install.iosStep4": "then Add.",
   "welcome.eyebrow": "Private home search",
-  "welcome.tagline": "Your home search, organized.",
+  "welcome.valueProp":
+    "Add homes you're considering — we score them against your must-haves and true monthly cost. No listings, no agents.",
+  "welcome.step1": "Pick your must-haves and nice-to-haves",
+  "welcome.step2": "Add homes you're considering",
+  "welcome.step3": "See your match % and compare side by side",
   "welcome.continueGoogle": "Continue with Google",
   "welcome.continueEmail": "Continue with Email",
   "welcome.newHere": "New here? Continuing creates your free account.",
@@ -331,6 +337,12 @@ export const en = {
   "welcome.resetSent":
     "If that email has an account, a reset link is on its way. Check spam too.",
   "welcome.backToSignIn": "Back to sign in",
+  "welcome.confirmedSignIn": "I've confirmed — sign in",
+  "welcome.resendIn": "Resend in {seconds}s",
+  "welcome.showPassword": "Show",
+  "welcome.hidePassword": "Hide",
+  "welcome.googleBusy": "Connecting to Google…",
+  "welcome.working": "Please wait…",
   "welcome.rateLimit":
     "Too many emails were requested. Wait a few minutes and try again.",
   "welcome.privacyNote":
@@ -340,15 +352,52 @@ export const en = {
   "onboarding.body": "Let's start by creating your dream home wishlist.",
   "onboarding.createWishlist": "Create My Wishlist",
   "onboarding.explore": "Explore the App",
+  "onboarding.exploreHint":
+    "Look around first — you can create a wishlist whenever you're ready.",
   "onboarding.wishlistName": "My Wishlist",
-  "onboarding.step1": "Pick your must-haves and nice-to-haves",
-  "onboarding.step2": "Add homes you're considering",
-  "onboarding.step3": "See your match % and compare side by side",
   "auth.loading": "Preparing your home search…",
   "auth.loadingAccount": "Loading your private workspace…",
   "auth.accountErrorTitle": "We could not load your account.",
   "auth.accountErrorBody":
-    "Your private data was not displayed. Check your connection and try again.",
+    "Your private data was not displayed, and no copy of your workspace is stored on this device yet. Check your connection and tap Retry.",
+  "auth.errorInvalidCredentials":
+    "Email or password is incorrect. Check both and try again.",
+  "auth.errorUserExists":
+    "That email is already registered. Sign in, or use “Continue with Google” if that is how you created it.",
+  "auth.errorWeakPassword":
+    "That password is too weak. Use at least 6 characters.",
+  "auth.errorRateLimit":
+    "Too many attempts. Wait a few minutes and try again.",
+  "auth.errorEmailNotConfirmed":
+    "Confirm your email first — check your inbox for the confirmation link, then sign in.",
+  "auth.errorNetwork":
+    "We could not reach the server. Check your connection and try again.",
+  "auth.errorInvalidEmail":
+    "Enter a valid email address, like name@example.com.",
+  "auth.errorOAuthCancelled":
+    "Google sign-in was cancelled. Try again when you're ready.",
+  "auth.errorOAuth": "Google sign-in did not finish. Please try again.",
+  "auth.errorLinkExpired":
+    "That email link is invalid or has expired. Request a new one and try again.",
+  "auth.errorNotConfigured":
+    "Account sign-in is not configured for this build.",
+  "auth.errorGeneric": "Something went wrong. Please try again.",
+  "sync.retry": "Retry",
+  "sync.retrying": "Retrying…",
+  "sync.offline":
+    "You're offline. You can keep looking around; changes are kept on this device and sync when you reconnect.",
+  "sync.backOnline": "Back online.",
+  "sync.saveError":
+    "Couldn't sync your latest changes. They're kept on this device — tap Retry to save them to your account.",
+  "sync.saveErrorNoMirror":
+    "Couldn't sync your latest changes, and this browser couldn't keep a copy on this device. Tap Retry before closing the app.",
+  "sync.mirror":
+    "Showing the copy saved on this device — it may not include changes from your other devices. Changes you make here are kept on this device and will sync after a successful retry.",
+  "sync.authError":
+    "We couldn't confirm your sign-in. Check your connection and tap Retry.",
+  "share.copied": "Summary copied",
+  "share.failed": "Couldn't share or copy. Try again.",
+  "compare.share": "Share summary",
   "settings.eyebrow": "Account",
   "reset.eyebrow": "Account security",
   "reset.title": "Set a new password",
@@ -404,6 +453,8 @@ export const en = {
   "cities.country": "Country",
   "cities.countryPlaceholder": "United States",
   "cities.add": "Add city",
+  "cities.noWishlist":
+    "Create a wishlist first, then you can exclude cities for it.",
   "cities.required": "Enter a city and state or region.",
   "cities.duplicate": "That city is already excluded for this wishlist.",
   "cities.invalid": "We could not verify that location. Check the city and region.",
@@ -448,7 +499,7 @@ export const en = {
   "more.accountConnecting": "Connecting to your account…",
   "more.accountLocal": "Not signed in. Data stays on this device.",
   "more.accountError":
-    "Unable to sync. Changes are still stored on this device.",
+    "Unable to sync. A copy is kept on this device; use Retry in the banner to save it to your account.",
   "more.accountUnavailable":
     "Account sync is not configured for this build.",
   "more.accountConfirmation":
@@ -572,16 +623,18 @@ export const en = {
     "This removes its preferences. Saved homes are not affected.",
   "wishlist.deleteLastTitle": "Delete {name} and start fresh?",
   "wishlist.deleteLastBody":
-    "This is your last wishlist. Deleting it also removes all saved homes, photos, notes, evaluations and budget plans, and returns you to setup. This cannot be undone.",
+    "This is your last wishlist. Deleting it also removes all saved homes, photos, notes, evaluations and budget plans. You will stay in the app with no wishlist and can create a new one whenever you're ready. This cannot be undone.",
   "wishlist.keep": "Keep wishlist",
   "wishlist.switch": "Switch wishlist",
   "wishlist.active": "Active",
   "wishlist.setActive": "Set active",
   "wishlist.budget": "Budget",
   "wishlist.budgetPlaceholder": "Optional budget",
+  "wishlist.budgetInvalid":
+    "Enter a valid budget above $0, or leave it blank if it is not set yet.",
   "wishlist.setupProgress": "Setup progress",
   "wishlist.progressDetail": "{done} of {total} preferences configured",
-  "wishlist.storageDevice": "Saved to this device only.",
+  "wishlist.storageDevice": "Saved on this device — sync pending.",
   "wishlist.storageShared": "Saved to the shared test list.",
   "wishlist.storageAccount": "Saved. Syncing to your account.",
   "wishlist.storageStatusDevice":
@@ -591,7 +644,7 @@ export const en = {
   "wishlist.storageStatusAccount":
     "Wishlists, property details and evaluations sync to your account.",
   "wishlist.storageStatusError":
-    "Unable to sync to your account. Changes are still stored on this device.",
+    "Unable to sync to your account. A copy is kept on this device; use Retry in the banner to save it.",
   "wishlist.progressNote":
     "Setup progress is separate from property match scores.",
   "wishlist.addRequirement": "Add requirement",
@@ -628,6 +681,9 @@ export const en = {
   "wishlist.noRequirements": "No preferences in this wishlist yet.",
   "wishlist.noRequirementsBody":
     "Add a requirement to start scoring your saved homes.",
+  "wishlist.noWishlist": "No wishlist yet.",
+  "wishlist.noWishlistBody":
+    "Create a wishlist to set your must-haves and score the homes you save. Until then, you can keep exploring the app.",
   "wishlist.importanceHint":
     "Must-haves weigh 5 points, nice-to-haves 2, and dealbreakers act as filters.",
   "wishlist.nameRequired": "Give the wishlist a name.",
@@ -765,8 +821,8 @@ export const en = {
   "property.streetPhotoCaption":
     "Photo found automatically — upload your own to replace it.",
   "property.photoError": "Could not use that image. Choose a JPG, PNG or iPhone photo under 15 MB.",
-  "property.shareCopied": "Link copied",
-  "property.shareUnavailable": "This home has no listing link to share.",
+  "property.shareCopied": "Summary copied",
+  "property.shareUnavailable": "Couldn't share or copy. Try again.",
   "property.factsMissing":
     "Some facts are unknown. Add them in Edit home to improve matching.",
   "property.dealbreaker": "Dealbreaker confirmed",
@@ -877,9 +933,9 @@ export const en = {
   "add.alreadySaved": "That address is already in your shortlist.",
   "add.adding": "Adding home…",
   "add.addHome": "Add Home",
-  "add.statusSynced": "Saved to your shared shortlist.",
+  "add.statusSynced": "Saved to your shortlist.",
   "add.statusLocal":
-    "Saved on this device until your shared list reconnects.",
+    "Saved on this device — it will sync when the connection returns.",
   "add.statusConnecting": "Connecting to your shortlist…",
   "add.garage": "Garage",
   "add.garagePlaceholder": "e.g. 2 cars",
@@ -905,7 +961,7 @@ export const en = {
   "edit.price": "Price",
   "edit.saved": "Saved",
   "edit.savedShared": "Saved to shared list",
-  "edit.savedLocal": "Saved on this device only. Cloud sync did not complete.",
+  "edit.savedLocal": "Saved on this device — sync pending. Use Retry in the banner to save it to your account.",
   "edit.savedPartial": "Home saved to shared list. Photos and private details stay on this device.",
   "edit.savedAccount": "Saved. Syncing to your account.",
   "edit.suspiciousTitle": "Is this price correct?",
@@ -1094,6 +1150,17 @@ export const en = {
   "property.tourRequestedFor": "Tour requested for {date}",
   "welcome.legalPrefix": "By continuing, you agree to our",
   "welcome.legalAnd": "and",
+  "notFound.eyebrow": "Page not found",
+  "notFound.title": "This home isn't here.",
+  "notFound.body":
+    "The page you're looking for may have moved, or the link may be out of date.",
+  "notFound.back": "Back to The Next Home Edit",
+  "errorPage.eyebrow": "Something went wrong",
+  "errorPage.title": "We hit a snag.",
+  "errorPage.body":
+    "Your saved homes and wishlists are safe. Try again, and if it keeps happening, come back in a few minutes.",
+  "errorPage.retry": "Try again",
+  "errorPage.back": "Back to The Next Home Edit",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1152,6 +1219,8 @@ export const es: Record<TranslationKey, string> = {
   "common.saving": "Guardando…",
   "common.loadingData": "Cargando tus datos…",
   "common.select": "Seleccionar",
+  "common.unsavedChanges":
+    "Tienes cambios sin guardar. ¿Salir sin guardar?",
 
   "nav.home": "Inicio",
   "nav.homes": "Casas",
@@ -1309,7 +1378,7 @@ export const es: Record<TranslationKey, string> = {
   "compare.changeWishlist": "Cambiar lista",
   "compare.propertyValue": "Valor de la propiedad",
   "compare.enterValue": "Escribe un número",
-  "compare.factSavedDevice": "Guardado en este dispositivo.",
+  "compare.factSavedDevice": "Guardado en este dispositivo: sincronización pendiente.",
   "compare.factSavedShared": "Guardado en la lista compartida.",
   "compare.factSavedAccount": "Guardado. Sincronizando con tu cuenta.",
   "compare.factSaveError": "No se pudo guardar este valor. Inténtalo de nuevo.",
@@ -1415,7 +1484,11 @@ export const es: Record<TranslationKey, string> = {
   "install.iosStep3": "“Añadir a pantalla de inicio”",
   "install.iosStep4": "y luego Añadir.",
   "welcome.eyebrow": "Búsqueda privada",
-  "welcome.tagline": "Tu búsqueda de casa, organizada.",
+  "welcome.valueProp":
+    "Agrega las casas que estás considerando: las puntuamos según tus imprescindibles y su costo mensual real. Sin listados, sin agentes.",
+  "welcome.step1": "Elige tus imprescindibles y deseos",
+  "welcome.step2": "Agrega las casas que estás considerando",
+  "welcome.step3": "Mira tu % de coincidencia y compara lado a lado",
   "welcome.continueGoogle": "Continuar con Google",
   "welcome.continueEmail": "Continuar con correo",
   "welcome.newHere": "¿Nuevo aquí? Al continuar creas tu cuenta gratis.",
@@ -1431,6 +1504,12 @@ export const es: Record<TranslationKey, string> = {
   "welcome.resetSent":
     "Si ese correo tiene una cuenta, el enlace va en camino. Revisa también el spam.",
   "welcome.backToSignIn": "Volver a iniciar sesión",
+  "welcome.confirmedSignIn": "Ya confirmé — iniciar sesión",
+  "welcome.resendIn": "Reenviar en {seconds} s",
+  "welcome.showPassword": "Mostrar",
+  "welcome.hidePassword": "Ocultar",
+  "welcome.googleBusy": "Conectando con Google…",
+  "welcome.working": "Espera un momento…",
   "welcome.rateLimit":
     "Se pidieron demasiados correos. Espera unos minutos e inténtalo de nuevo.",
   "welcome.privacyNote":
@@ -1440,15 +1519,53 @@ export const es: Record<TranslationKey, string> = {
   "onboarding.body": "Empecemos creando la lista de tu casa soñada.",
   "onboarding.createWishlist": "Crear mi lista",
   "onboarding.explore": "Explorar la app",
+  "onboarding.exploreHint":
+    "Primero explora la app; puedes crear una lista cuando estés listo.",
   "onboarding.wishlistName": "Mi lista",
-  "onboarding.step1": "Elige tus imprescindibles y deseos",
-  "onboarding.step2": "Agrega las casas que estás considerando",
-  "onboarding.step3": "Mira tu % de coincidencia y compara lado a lado",
   "auth.loading": "Preparando tu búsqueda…",
   "auth.loadingAccount": "Cargando tu espacio privado…",
   "auth.accountErrorTitle": "No pudimos cargar tu cuenta.",
   "auth.accountErrorBody":
-    "No mostramos tus datos privados. Revisa tu conexión e inténtalo de nuevo.",
+    "No mostramos tus datos privados y aún no hay una copia de tu espacio guardada en este dispositivo. Revisa tu conexión y toca Reintentar.",
+  "auth.errorInvalidCredentials":
+    "El correo o la contraseña son incorrectos. Revísalos e inténtalo de nuevo.",
+  "auth.errorUserExists":
+    "Ese correo ya está registrado. Inicia sesión o usa “Continuar con Google” si creaste la cuenta así.",
+  "auth.errorWeakPassword":
+    "Esa contraseña es demasiado débil. Usa al menos 6 caracteres.",
+  "auth.errorRateLimit":
+    "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+  "auth.errorEmailNotConfirmed":
+    "Confirma tu correo primero: busca el enlace de confirmación en tu bandeja de entrada y luego inicia sesión.",
+  "auth.errorNetwork":
+    "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+  "auth.errorInvalidEmail":
+    "Escribe un correo válido, como nombre@ejemplo.com.",
+  "auth.errorOAuthCancelled":
+    "El inicio de sesión con Google se canceló. Inténtalo de nuevo cuando estés listo.",
+  "auth.errorOAuth":
+    "El inicio de sesión con Google no se completó. Inténtalo de nuevo.",
+  "auth.errorLinkExpired":
+    "Ese enlace de correo no es válido o ya venció. Pide uno nuevo e inténtalo de nuevo.",
+  "auth.errorNotConfigured":
+    "El inicio de sesión no está configurado en esta versión.",
+  "auth.errorGeneric": "Algo salió mal. Inténtalo de nuevo.",
+  "sync.retry": "Reintentar",
+  "sync.retrying": "Reintentando…",
+  "sync.offline":
+    "Estás sin conexión. Puedes seguir explorando; los cambios se guardan en este dispositivo y se sincronizan al reconectarte.",
+  "sync.backOnline": "Conexión restablecida.",
+  "sync.saveError":
+    "No se pudieron sincronizar tus últimos cambios. Están guardados en este dispositivo: toca Reintentar para guardarlos en tu cuenta.",
+  "sync.saveErrorNoMirror":
+    "No se pudieron sincronizar tus últimos cambios y este navegador no pudo guardar una copia en este dispositivo. Toca Reintentar antes de cerrar la app.",
+  "sync.mirror":
+    "Mostrando la copia guardada en este dispositivo: puede no incluir cambios de tus otros dispositivos. Los cambios que hagas aquí se guardan en este dispositivo y se sincronizarán tras un reintento exitoso.",
+  "sync.authError":
+    "No pudimos confirmar tu sesión. Revisa tu conexión y toca Reintentar.",
+  "share.copied": "Resumen copiado",
+  "share.failed": "No se pudo compartir ni copiar. Inténtalo de nuevo.",
+  "compare.share": "Compartir resumen",
   "settings.eyebrow": "Cuenta",
   "reset.eyebrow": "Seguridad de la cuenta",
   "reset.title": "Crea una nueva contraseña",
@@ -1506,6 +1623,8 @@ export const es: Record<TranslationKey, string> = {
   "cities.country": "País",
   "cities.countryPlaceholder": "Estados Unidos",
   "cities.add": "Agregar ciudad",
+  "cities.noWishlist":
+    "Crea primero una lista y luego podrás excluir ciudades para ella.",
   "cities.required": "Escribe una ciudad y un estado o región.",
   "cities.duplicate": "Esa ciudad ya está excluida para esta lista.",
   "cities.invalid":
@@ -1551,7 +1670,7 @@ export const es: Record<TranslationKey, string> = {
   "more.accountConnecting": "Conectando con tu cuenta…",
   "more.accountLocal": "Sin sesión. Los datos quedan en este dispositivo.",
   "more.accountError":
-    "No se pudo sincronizar. Los cambios siguen guardados en este dispositivo.",
+    "No se pudo sincronizar. Una copia queda en este dispositivo; usa Reintentar en el aviso para guardarla en tu cuenta.",
   "more.accountUnavailable":
     "La sincronización con la cuenta no está configurada en esta versión.",
   "more.accountConfirmation":
@@ -1674,16 +1793,18 @@ export const es: Record<TranslationKey, string> = {
     "Se eliminarán sus preferencias. Las casas guardadas no se modifican.",
   "wishlist.deleteLastTitle": "¿Eliminar {name} y empezar de nuevo?",
   "wishlist.deleteLastBody":
-    "Es tu última lista. Al eliminarla también se borran todas las casas guardadas, fotos, notas, evaluaciones y planes de presupuesto, y volverás a la configuración inicial. No se puede deshacer.",
+    "Es tu última lista. Al eliminarla también se borran todas las casas guardadas, fotos, notas, evaluaciones y planes de presupuesto. Seguirás en la app sin lista y podrás crear una nueva cuando estés listo. No se puede deshacer.",
   "wishlist.keep": "Conservar lista",
   "wishlist.switch": "Cambiar lista",
   "wishlist.active": "Activa",
   "wishlist.setActive": "Usar esta lista",
   "wishlist.budget": "Presupuesto",
   "wishlist.budgetPlaceholder": "Presupuesto opcional",
+  "wishlist.budgetInvalid":
+    "Ingresa un presupuesto válido mayor que $0, o déjalo en blanco si aún no está definido.",
   "wishlist.setupProgress": "Progreso de configuración",
   "wishlist.progressDetail": "{done} de {total} preferencias configuradas",
-  "wishlist.storageDevice": "Guardado solo en este dispositivo.",
+  "wishlist.storageDevice": "Guardado en este dispositivo: sincronización pendiente.",
   "wishlist.storageShared": "Guardado en la lista de prueba compartida.",
   "wishlist.storageAccount": "Guardado. Sincronizando con tu cuenta.",
   "wishlist.storageStatusDevice":
@@ -1693,7 +1814,7 @@ export const es: Record<TranslationKey, string> = {
   "wishlist.storageStatusAccount":
     "Las listas, los datos de las casas y las evaluaciones se sincronizan con tu cuenta.",
   "wishlist.storageStatusError":
-    "No se pudo sincronizar con tu cuenta. Los cambios siguen guardados en este dispositivo.",
+    "No se pudo sincronizar con tu cuenta. Una copia queda en este dispositivo; usa Reintentar en el aviso para guardarla.",
   "wishlist.progressNote":
     "El progreso de configuración es distinto de la compatibilidad de una casa.",
   "wishlist.addRequirement": "Agregar preferencia",
@@ -1731,6 +1852,9 @@ export const es: Record<TranslationKey, string> = {
   "wishlist.noRequirements": "Aún no hay preferencias en esta lista.",
   "wishlist.noRequirementsBody":
     "Agrega una preferencia para empezar a evaluar tus casas guardadas.",
+  "wishlist.noWishlist": "Aún no tienes una lista.",
+  "wishlist.noWishlistBody":
+    "Crea una lista para definir tus imprescindibles y evaluar las casas que guardes. Mientras tanto, puedes seguir explorando la app.",
   "wishlist.importanceHint":
     "Los imprescindibles valen 5 puntos, los deseos 2 y las condiciones eliminatorias filtran.",
   "wishlist.nameRequired": "Dale un nombre a la lista.",
@@ -1871,8 +1995,8 @@ export const es: Record<TranslationKey, string> = {
   "property.streetPhotoCaption":
     "Foto encontrada automáticamente — sube la tuya para reemplazarla.",
   "property.photoError": "No se pudo usar esa imagen. Elige un JPG, PNG o foto de iPhone menor de 15 MB.",
-  "property.shareCopied": "Enlace copiado",
-  "property.shareUnavailable": "Esta casa no tiene un enlace para compartir.",
+  "property.shareCopied": "Resumen copiado",
+  "property.shareUnavailable": "No se pudo compartir ni copiar. Inténtalo de nuevo.",
   "property.factsMissing":
     "Algunos datos son desconocidos. Agrégalos en Editar casa para mejorar la evaluación.",
   "property.dealbreaker": "Condición eliminatoria confirmada",
@@ -1983,9 +2107,9 @@ export const es: Record<TranslationKey, string> = {
   "add.alreadySaved": "Esa dirección ya está en tu lista.",
   "add.adding": "Agregando casa…",
   "add.addHome": "Agregar casa",
-  "add.statusSynced": "Guardado en tu lista compartida.",
+  "add.statusSynced": "Guardado en tu lista.",
   "add.statusLocal":
-    "Guardado en este dispositivo hasta que tu lista compartida se reconecte.",
+    "Guardado en este dispositivo: se sincronizará cuando vuelva la conexión.",
   "add.statusConnecting": "Conectando con tu lista…",
   "add.garage": "Garaje",
   "add.garagePlaceholder": "p. ej., 2 autos",
@@ -2011,7 +2135,7 @@ export const es: Record<TranslationKey, string> = {
   "edit.price": "Precio",
   "edit.saved": "Guardado",
   "edit.savedShared": "Guardado en la lista compartida",
-  "edit.savedLocal": "Guardado solo en este dispositivo. La sincronización no se completó.",
+  "edit.savedLocal": "Guardado en este dispositivo: sincronización pendiente. Usa Reintentar en el aviso para guardarlo en tu cuenta.",
   "edit.savedPartial": "La casa se guardó en la lista compartida. Las fotos y notas privadas quedan en este dispositivo.",
   "edit.savedAccount": "Guardado. Sincronizando con tu cuenta.",
   "edit.suspiciousTitle": "¿El precio es correcto?",
@@ -2206,6 +2330,17 @@ export const es: Record<TranslationKey, string> = {
   "property.tourRequestedFor": "Visita solicitada para {date}",
   "welcome.legalPrefix": "Al continuar, aceptas nuestros",
   "welcome.legalAnd": "y",
+  "notFound.eyebrow": "Página no encontrada",
+  "notFound.title": "Esta casa no está aquí.",
+  "notFound.body":
+    "La página que buscas puede haberse movido, o el enlace puede estar vencido.",
+  "notFound.back": "Volver a The Next Home Edit",
+  "errorPage.eyebrow": "Algo salió mal",
+  "errorPage.title": "Tuvimos un problema.",
+  "errorPage.body":
+    "Tus casas guardadas y listas están a salvo. Inténtalo de nuevo y, si sigue pasando, vuelve en unos minutos.",
+  "errorPage.retry": "Intentar de nuevo",
+  "errorPage.back": "Volver a The Next Home Edit",
 };
 
 /**

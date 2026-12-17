@@ -23,7 +23,15 @@ import {
   type WishlistCategory,
   type WishlistRequirement,
 } from "../lib/v2-types";
+import {
+  formatMoneyInput,
+  isMoneyFeatureKey,
+  parseMoneyInput,
+} from "../lib/money-input";
+import { parseNumericInput } from "../lib/validation";
 import { slug } from "../lib/wishlists";
+import { FieldError } from "./field-error";
+import { MoneyInput } from "./money-input";
 import { Sheet } from "./sheet";
 import { TrashIcon } from "./icons";
 
@@ -78,12 +86,25 @@ export function RequirementEditor({
   const [expectedBoolean, setExpectedBoolean] = useState(
     initialExpected === true || initialExpected === undefined,
   );
-  const [expectedText, setExpectedText] = useState(initialText);
+  const initialIsMoney = isMoneyFeatureKey(requirement?.featureKey ?? "beds");
+  const [expectedText, setExpectedText] = useState(
+    initialIsMoney && typeof initialExpected === "number"
+      ? formatMoneyInput(initialExpected)
+      : initialText,
+  );
   const [rangeMin, setRangeMin] = useState(
-    initialRange.min === undefined ? "" : String(initialRange.min),
+    initialRange.min === undefined
+      ? ""
+      : initialIsMoney
+        ? formatMoneyInput(initialRange.min)
+        : String(initialRange.min),
   );
   const [rangeMax, setRangeMax] = useState(
-    initialRange.max === undefined ? "" : String(initialRange.max),
+    initialRange.max === undefined
+      ? ""
+      : initialIsMoney
+        ? formatMoneyInput(initialRange.max)
+        : String(initialRange.max),
   );
   const [weight, setWeight] = useState(
     requirement?.weight === null || requirement?.weight === undefined
@@ -92,12 +113,40 @@ export function RequirementEditor({
   );
   const [configured, setConfigured] = useState(requirement?.configured ?? true);
   const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<
+    "name" | "expected" | "rangeMin" | "rangeMax" | "weight" | null
+  >(null);
 
   const catalogFeature = FEATURE_BY_KEY[featureKey];
   const isCustom = featureKey.startsWith("custom:");
+  const isMoney = isMoneyFeatureKey(featureKey);
+
+  function fail(field: typeof errorField, message: string) {
+    setErrorField(field);
+    setError(message);
+  }
+
+  function clearError() {
+    setError("");
+    setErrorField(null);
+  }
+
+  /** Parse an expected/range value; money features go through the money parser. */
+  function parseExpected(raw: string) {
+    return isMoney ? parseMoneyInput(raw) : parseNumericInput(raw);
+  }
 
   function chooseFeature(nextKey: string) {
     setFeatureKey(nextKey);
+    if (isMoneyFeatureKey(nextKey)) {
+      const reformat = (raw: string) => {
+        const parsed = parseMoneyInput(raw);
+        return parsed.value !== null ? formatMoneyInput(parsed.value) : raw;
+      };
+      setExpectedText((current) => reformat(current));
+      setRangeMin((current) => reformat(current));
+      setRangeMax((current) => reformat(current));
+    }
     const feature = FEATURE_BY_KEY[nextKey];
     if (feature) {
       setCategory(feature.category);
@@ -112,7 +161,7 @@ export function RequirementEditor({
   function save() {
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError(t("wishlist.requirementNameRequired"));
+      fail("name", t("wishlist.requirementNameRequired"));
       return;
     }
 
@@ -120,32 +169,41 @@ export function RequirementEditor({
     if (type === "yes") {
       expectedValue = expectedBoolean;
     } else if (type === "range") {
-      const min = Number(rangeMin);
-      const max = Number(rangeMax);
-      if (!rangeMin.trim() || !rangeMax.trim() || !Number.isFinite(min) || !Number.isFinite(max)) {
-        setError(t("wishlist.expectedRequired"));
+      const min = parseExpected(rangeMin);
+      const max = parseExpected(rangeMax);
+      if (min.value === null) {
+        fail("rangeMin", t("wishlist.expectedRequired"));
         return;
       }
-      expectedValue = { min, max };
+      if (max.value === null) {
+        fail("rangeMax", t("wishlist.expectedRequired"));
+        return;
+      }
+      expectedValue = { min: min.value, max: max.value };
     } else if (type === "min" || type === "max") {
-      const numeric = Number(expectedText.replace(/,/g, "."));
-      if (!expectedText.trim() || !Number.isFinite(numeric)) {
-        setError(t("wishlist.expectedRequired"));
+      const numeric = parseExpected(expectedText);
+      if (numeric.value === null) {
+        fail("expected", t("wishlist.expectedRequired"));
         return;
       }
-      expectedValue = numeric;
+      expectedValue = numeric.value;
     } else {
       const text = expectedText.trim();
       if (!text && configured) {
-        setError(t("wishlist.expectedRequired"));
+        fail("expected", t("wishlist.expectedRequired"));
         return;
       }
       expectedValue = text;
     }
 
-    const rawWeight = weight.trim() === "" ? null : Number(weight);
+    const weightResult = parseNumericInput(weight);
+    if (weightResult.error) {
+      fail("weight", t("add.invalidNumber"));
+      return;
+    }
+    const rawWeight = weightResult.value;
     const parsedWeight =
-      rawWeight !== null && Number.isFinite(rawWeight)
+      rawWeight !== null
         ? Math.min(100, Math.max(importance === "must" ? 1 : 0, rawWeight))
         : null;
     const finalFeatureKey = isCustom
@@ -199,12 +257,13 @@ export function RequirementEditor({
       footer={
         <div>
           {error && (
-            <p
-              role="alert"
-              className="mb-2 text-center text-[11px] leading-4 text-gold"
+            <FieldError
+              id="requirement-error"
+              alert
+              className="mb-2 text-center"
             >
               {error}
-            </p>
+            </FieldError>
           )}
           <div className="flex items-center gap-2">
             {requirement && (
@@ -218,8 +277,8 @@ export function RequirementEditor({
             </button>
           )}
             <button
-              type="button"
-              onClick={save}
+              type="submit"
+              form="requirement-editor-form"
               className="min-h-11 flex-1 rounded-full bg-olive px-4 text-[13px] font-medium text-cream transition-colors hover:bg-olive-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40 focus-visible:ring-offset-2 focus-visible:ring-offset-cream"
             >
               {t("wishlist.saveRequirement")}
@@ -228,7 +287,14 @@ export function RequirementEditor({
         </div>
       }
     >
-      <div className="space-y-5">
+      <form
+        id="requirement-editor-form"
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
         <div>
           <label
             htmlFor="requirement-name"
@@ -238,10 +304,19 @@ export function RequirementEditor({
           </label>
           <input
             id="requirement-name"
+            name="requirement-name"
+            autoComplete="off"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              clearError();
+            }}
             placeholder={t("wishlist.namePlaceholder")}
             className={`${fieldClass} mt-2`}
+            aria-invalid={errorField === "name" || undefined}
+            aria-describedby={
+              errorField === "name" ? "requirement-error" : undefined
+            }
             autoFocus
           />
         </div>
@@ -256,6 +331,7 @@ export function RequirementEditor({
             </label>
             <select
               id="requirement-category"
+              name="requirement-category"
               value={category}
               onChange={(event) =>
                 setCategory(event.target.value as WishlistCategory)
@@ -279,6 +355,7 @@ export function RequirementEditor({
             </label>
             <select
               id="requirement-importance"
+              name="requirement-importance"
               value={importance}
               onChange={(event) =>
                 setImportance(event.target.value as Importance)
@@ -303,6 +380,7 @@ export function RequirementEditor({
           </label>
           <select
             id="requirement-feature"
+            name="requirement-feature"
             value={isCustom ? "__custom" : featureKey}
             onChange={(event) => {
               if (event.target.value === "__custom") {
@@ -339,6 +417,7 @@ export function RequirementEditor({
           </label>
           <select
             id="requirement-type"
+            name="requirement-type"
             value={type}
             onChange={(event) => setType(event.target.value as RequirementType)}
             className={`${fieldClass} mt-2 appearance-none`}
@@ -377,54 +456,186 @@ export function RequirementEditor({
             </div>
           )}
 
-          {type === "min" && (
-            <input
-              value={expectedText}
-              onChange={(event) => setExpectedText(event.target.value)}
-              inputMode="decimal"
-              placeholder={t("wishlist.expectedMin")}
-              className={`${fieldClass} mt-2`}
-              aria-label={t("wishlist.expectedMin")}
-            />
-          )}
+          {type === "min" &&
+            (isMoney ? (
+              <MoneyInput
+                id="requirement-expected"
+                name="requirement-expected"
+                value={expectedText}
+                onValueChange={(value) => {
+                  setExpectedText(value);
+                  clearError();
+                }}
+                placeholder={t("wishlist.expectedMin")}
+                className={`${fieldClass} mt-2`}
+                aria-label={t("wishlist.expectedMin")}
+                aria-invalid={errorField === "expected" || undefined}
+                aria-describedby={
+                  errorField === "expected" ? "requirement-error" : undefined
+                }
+              />
+            ) : (
+              <input
+                id="requirement-expected"
+                name="requirement-expected"
+                autoComplete="off"
+                value={expectedText}
+                onChange={(event) => {
+                  setExpectedText(event.target.value);
+                  clearError();
+                }}
+                inputMode="decimal"
+                placeholder={t("wishlist.expectedMin")}
+                className={`${fieldClass} mt-2`}
+                aria-label={t("wishlist.expectedMin")}
+                aria-invalid={errorField === "expected" || undefined}
+                aria-describedby={
+                  errorField === "expected" ? "requirement-error" : undefined
+                }
+              />
+            ))}
 
-          {type === "max" && (
-            <input
-              value={expectedText}
-              onChange={(event) => setExpectedText(event.target.value)}
-              inputMode="decimal"
-              placeholder={t("wishlist.expectedMax")}
-              className={`${fieldClass} mt-2`}
-              aria-label={t("wishlist.expectedMax")}
-            />
-          )}
+          {type === "max" &&
+            (isMoney ? (
+              <MoneyInput
+                id="requirement-expected"
+                name="requirement-expected"
+                value={expectedText}
+                onValueChange={(value) => {
+                  setExpectedText(value);
+                  clearError();
+                }}
+                placeholder={t("wishlist.expectedMax")}
+                className={`${fieldClass} mt-2`}
+                aria-label={t("wishlist.expectedMax")}
+                aria-invalid={errorField === "expected" || undefined}
+                aria-describedby={
+                  errorField === "expected" ? "requirement-error" : undefined
+                }
+              />
+            ) : (
+              <input
+                id="requirement-expected"
+                name="requirement-expected"
+                autoComplete="off"
+                value={expectedText}
+                onChange={(event) => {
+                  setExpectedText(event.target.value);
+                  clearError();
+                }}
+                inputMode="decimal"
+                placeholder={t("wishlist.expectedMax")}
+                className={`${fieldClass} mt-2`}
+                aria-label={t("wishlist.expectedMax")}
+                aria-invalid={errorField === "expected" || undefined}
+                aria-describedby={
+                  errorField === "expected" ? "requirement-error" : undefined
+                }
+              />
+            ))}
 
           {type === "range" && (
             <div className="mt-2 flex items-center gap-2">
-              <input
-                value={rangeMin}
-                onChange={(event) => setRangeMin(event.target.value)}
-                inputMode="decimal"
-                placeholder={t("wishlist.expectedMin")}
-                className={fieldClass}
-                aria-label={t("wishlist.expectedMin")}
-              />
+              {isMoney ? (
+                <MoneyInput
+                  id="requirement-range-min"
+                  name="requirement-range-min"
+                  value={rangeMin}
+                  onValueChange={(value) => {
+                    setRangeMin(value);
+                    clearError();
+                  }}
+                  placeholder={t("wishlist.expectedMin")}
+                  className={fieldClass}
+                  aria-label={t("wishlist.expectedMin")}
+                  aria-invalid={errorField === "rangeMin" || undefined}
+                  aria-describedby={
+                    errorField === "rangeMin"
+                      ? "requirement-error"
+                      : undefined
+                  }
+                />
+              ) : (
+                <input
+                  id="requirement-range-min"
+                  name="requirement-range-min"
+                  autoComplete="off"
+                  value={rangeMin}
+                  onChange={(event) => {
+                    setRangeMin(event.target.value);
+                    clearError();
+                  }}
+                  inputMode="decimal"
+                  placeholder={t("wishlist.expectedMin")}
+                  className={fieldClass}
+                  aria-label={t("wishlist.expectedMin")}
+                  aria-invalid={errorField === "rangeMin" || undefined}
+                  aria-describedby={
+                    errorField === "rangeMin"
+                      ? "requirement-error"
+                      : undefined
+                  }
+                />
+              )}
               <span className="text-muted">–</span>
-              <input
-                value={rangeMax}
-                onChange={(event) => setRangeMax(event.target.value)}
-                inputMode="decimal"
-                placeholder={t("wishlist.expectedMax")}
-                className={fieldClass}
-                aria-label={t("wishlist.expectedMax")}
-              />
+              {isMoney ? (
+                <MoneyInput
+                  id="requirement-range-max"
+                  name="requirement-range-max"
+                  value={rangeMax}
+                  onValueChange={(value) => {
+                    setRangeMax(value);
+                    clearError();
+                  }}
+                  placeholder={t("wishlist.expectedMax")}
+                  className={fieldClass}
+                  aria-label={t("wishlist.expectedMax")}
+                  aria-invalid={errorField === "rangeMax" || undefined}
+                  aria-describedby={
+                    errorField === "rangeMax"
+                      ? "requirement-error"
+                      : undefined
+                  }
+                />
+              ) : (
+                <input
+                  id="requirement-range-max"
+                  name="requirement-range-max"
+                  autoComplete="off"
+                  value={rangeMax}
+                  onChange={(event) => {
+                    setRangeMax(event.target.value);
+                    clearError();
+                  }}
+                  inputMode="decimal"
+                  placeholder={t("wishlist.expectedMax")}
+                  className={fieldClass}
+                  aria-label={t("wishlist.expectedMax")}
+                  aria-invalid={errorField === "rangeMax" || undefined}
+                  aria-describedby={
+                    errorField === "rangeMax"
+                      ? "requirement-error"
+                      : undefined
+                  }
+                />
+              )}
             </div>
           )}
 
           {(type === "text" || type === "exclude") && (
             <input
+              id="requirement-expected"
+              name="requirement-expected"
+              autoComplete="off"
               value={expectedText}
-              onChange={(event) => setExpectedText(event.target.value)}
+              onChange={(event) => {
+                setExpectedText(event.target.value);
+                clearError();
+              }}
+              aria-invalid={errorField === "expected" || undefined}
+              aria-describedby={
+                errorField === "expected" ? "requirement-error" : undefined
+              }
               placeholder={
                 type === "exclude"
                   ? t("wishlist.expectedExclude")
@@ -460,12 +671,19 @@ export function RequirementEditor({
             </label>
             <input
               id="requirement-weight"
+              name="requirement-weight"
+              autoComplete="off"
               value={weight}
-              onChange={(event) => setWeight(event.target.value)}
+              onChange={(event) => {
+                setWeight(event.target.value);
+                clearError();
+              }}
               inputMode="decimal"
-              type="number"
-              min={importance === "must" ? 1 : 0}
-              max={100}
+              type="text"
+              aria-invalid={errorField === "weight" || undefined}
+              aria-describedby={
+                errorField === "weight" ? "requirement-error" : undefined
+              }
               placeholder={
                 importance === "must"
                   ? "5"
@@ -480,6 +698,7 @@ export function RequirementEditor({
           <label className="flex items-end gap-2 pb-1">
             <input
               type="checkbox"
+              name="requirement-configured"
               checked={configured}
               onChange={(event) => setConfigured(event.target.checked)}
               className="h-5 w-5 rounded border-line accent-olive"
@@ -506,7 +725,7 @@ export function RequirementEditor({
               : ""}
           </p>
         )}
-      </div>
+      </form>
     </Sheet>
   );
 }

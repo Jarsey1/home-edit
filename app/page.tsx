@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BottomNav, type TabId } from "./components/bottom-nav";
 import { Dashboard } from "./components/dashboard";
 import { InstallPrompt } from "./components/install-prompt";
+import { StatusBanners } from "./components/status-banners";
 import { AddHomeScreen } from "./components/screens/add-home-screen";
 import { BudgetScreen } from "./components/screens/budget-screen";
 import { CitiesScreen } from "./components/screens/cities-screen";
@@ -49,8 +50,12 @@ export default function HomeApp() {
     user,
     authReady,
     accountReady,
-    accountSyncError,
+    accountLoadError,
+    accountMirror,
+    syncRetrying,
+    retryAccountSync,
     wishlists,
+    profile,
     signOut,
   } = useAppData();
   const { t } = useI18n();
@@ -133,12 +138,13 @@ export default function HomeApp() {
     return (
       <>
         {stagingBanner}
+        <StatusBanners />
         <WelcomeScreen />
       </>
     );
   }
 
-  if (!accountReady && !accountSyncError) {
+  if (!accountReady && !accountLoadError) {
     return (
       <>
         {stagingBanner}
@@ -152,7 +158,7 @@ export default function HomeApp() {
     );
   }
 
-  if (accountSyncError) {
+  if (accountLoadError && !accountMirror) {
     return (
       <>
         {stagingBanner}
@@ -165,8 +171,16 @@ export default function HomeApp() {
           </p>
           <button
             type="button"
+            onClick={retryAccountSync}
+            disabled={syncRetrying}
+            className="mt-5 min-h-10 w-full rounded-full bg-olive text-[11px] font-medium text-cream disabled:opacity-50"
+          >
+            {syncRetrying ? t("sync.retrying") : t("sync.retry")}
+          </button>
+          <button
+            type="button"
             onClick={() => void signOut()}
-            className="mt-5 min-h-10 w-full rounded-full border border-line bg-white/70 text-[11px] font-medium text-ink"
+            className="mt-2 min-h-10 w-full rounded-full border border-line bg-white/70 text-[11px] font-medium text-ink"
           >
             {t("more.signOut")}
           </button>
@@ -175,10 +189,14 @@ export default function HomeApp() {
     );
   }
 
-  if (wishlists.length === 0) {
+  // Onboarding only for accounts that have not finished it. Exploring
+  // without a wishlist, or deleting the last one, sets
+  // profile.onboardingDismissed and lands in the app's zero state instead.
+  if (wishlists.length === 0 && !profile.onboardingDismissed) {
     return (
       <>
         {stagingBanner}
+        <StatusBanners />
         <OnboardingScreen
           onStart={(destination) => changeTab(destination)}
         />
@@ -189,6 +207,7 @@ export default function HomeApp() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-cream sm:my-7 sm:min-h-[calc(100dvh-3.5rem)] sm:rounded-[40px] sm:border sm:border-line sm:shadow-[0_40px_90px_-35px_rgba(53,48,38,0.45)]">
       {stagingBanner}
+      <StatusBanners />
       <main className="flex flex-1 flex-col">
       {overlay ? (
         <>

@@ -5,6 +5,13 @@ import { useAppData } from "../../lib/app-data";
 import { buildInfo, shortCommit } from "../../lib/build-info";
 import { translateWishlistName, useI18n } from "../../lib/i18n";
 import {
+  authErrorKey,
+  isEmailNotConfirmed,
+  isValidEmail,
+  MIN_PASSWORD_LENGTH,
+  useResendCooldown,
+} from "../../lib/auth";
+import {
   BudgetIcon,
   CalendarIcon,
   ChevronRightIcon,
@@ -74,25 +81,38 @@ export function MoreScreen({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
   const [aboutOpen, setAboutOpen] = useState(false);
+  const { secondsLeft, startCooldown, clearCooldown } = useResendCooldown();
 
   async function googleSignIn() {
-    if (authBusy) return;
+    if (authBusy || googleBusy) return;
+    setGoogleBusy(true);
     setAuthBusy(true);
     setAuthMessage("");
     const result = await signInWithGoogle();
-    setAuthBusy(false);
     if (!result.ok) {
-      setAuthMessage(result.error ?? t("more.accountError"));
+      setGoogleBusy(false);
+      setAuthBusy(false);
+      setAuthMessage(t(authErrorKey(result)));
     }
+    // On success the browser is redirecting to Google; keep the busy state.
   }
 
   async function submitAccount(mode: "signin" | "signup") {
     if (authBusy) return;
     if (!email.trim() || !password) {
       setAuthMessage(t("more.accountFieldsRequired"));
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setAuthMessage(t("auth.errorInvalidEmail"));
+      return;
+    }
+    if (mode === "signup" && password.length < MIN_PASSWORD_LENGTH) {
+      setAuthMessage(t("auth.errorWeakPassword"));
       return;
     }
     setAuthBusy(true);
@@ -103,22 +123,19 @@ export function MoreScreen({
         : await signUp(email, password);
     setAuthBusy(false);
     if (!result.ok) {
-      const error = result.error ?? "";
-      if (/email not confirmed/i.test(error)) {
+      if (isEmailNotConfirmed(result)) {
+        clearCooldown();
         setPendingEmail(email.trim());
         setAuthMessage("");
       } else {
-        setAuthMessage(
-          /already registered/i.test(error)
-            ? t("more.accountExists")
-            : error || t("more.accountError"),
-        );
+        setAuthMessage(t(authErrorKey(result)));
       }
       return;
     }
     if (result.confirmationRequired) {
       setPendingEmail(email.trim());
       setAuthMessage("");
+      startCooldown();
       return;
     }
     setPendingEmail("");
@@ -127,16 +144,18 @@ export function MoreScreen({
   }
 
   async function resendConfirmationEmail() {
-    if (!pendingEmail || authBusy) return;
+    if (!pendingEmail || authBusy || secondsLeft > 0) return;
     setAuthBusy(true);
     setAuthMessage("");
     const result = await resendConfirmation(pendingEmail);
     setAuthBusy(false);
-    setAuthMessage(
-      result.ok
-        ? t("more.confirmationResent")
-        : result.error ?? t("more.accountError"),
-    );
+    if (result.ok) {
+      setAuthMessage(t("more.confirmationResent"));
+      startCooldown();
+    } else {
+      setAuthMessage(t(authErrorKey(result)));
+      if (authErrorKey(result) === "auth.errorRateLimit") startCooldown();
+    }
   }
 
   const searchRows: Row[] = [
@@ -302,6 +321,7 @@ export function MoreScreen({
                 </p>
               ) : (
                 <form
+                  noValidate
                   className="mt-3"
                   onSubmit={(event) => {
                     event.preventDefault();
@@ -312,10 +332,13 @@ export function MoreScreen({
                     type="button"
                     onClick={() => void googleSignIn()}
                     disabled={authBusy}
+                    aria-busy={googleBusy}
                     className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-white/80 px-4 text-[11px] font-medium text-ink transition-colors hover:bg-white disabled:opacity-50"
                   >
                     <GoogleMark />
-                    {t("more.continueGoogle")}
+                    {googleBusy
+                      ? t("welcome.googleBusy")
+                      : t("more.continueGoogle")}
                   </button>
                   <div className="my-3 flex items-center gap-2" aria-hidden="true">
                     <span className="h-px flex-1 bg-line" />
@@ -329,8 +352,12 @@ export function MoreScreen({
                   </label>
                   <input
                     id="account-email"
+                    name="email"
                     type="email"
                     autoComplete="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder={t("more.email")}
@@ -341,6 +368,7 @@ export function MoreScreen({
                   </label>
                   <input
                     id="account-password"
+                    name="password"
                     type="password"
                     autoComplete="current-password"
                     value={password}
@@ -382,16 +410,32 @@ export function MoreScreen({
                     <button
                       type="button"
                       onClick={() => void resendConfirmationEmail()}
-                      disabled={authBusy}
+                      disabled={authBusy || secondsLeft > 0}
                       className="min-h-8 rounded-full border border-olive/25 bg-white/70 px-2.5 text-[9px] font-medium text-olive disabled:opacity-50"
                     >
-                      {t("more.resendConfirmation")}
+                      {secondsLeft > 0
+                        ? t("welcome.resendIn", { seconds: secondsLeft })
+                        : t("more.resendConfirmation")}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setPendingEmail("");
                         setAuthMessage("");
+                        clearCooldown();
+                        setPassword("");
+                      }}
+                      className="min-h-8 rounded-full bg-olive px-2.5 text-[9px] font-medium text-cream"
+                    >
+                      {t("welcome.confirmedSignIn")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingEmail("");
+                        setAuthMessage("");
+                        clearCooldown();
+                        setEmail("");
                       }}
                       className="min-h-8 rounded-full border border-line bg-white/60 px-2.5 text-[9px] font-medium text-muted"
                     >

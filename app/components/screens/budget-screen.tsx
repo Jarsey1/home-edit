@@ -13,12 +13,16 @@ import {
 } from "../../lib/finance";
 import { formatPrice, formatPriceShort, type Home } from "../../lib/homes";
 import { useI18n } from "../../lib/i18n";
+import { formatMoneyInput, parseMoneyInput } from "../../lib/money-input";
+import { parseNumericInput } from "../../lib/validation";
 import type { BudgetBreakdownKey } from "../../lib/finance";
 import {
   DEFAULT_BUDGET_INPUTS,
   type BudgetInputs,
 } from "../../lib/v2-types";
 import { BackButton } from "../back-button";
+import { FieldError } from "../field-error";
+import { MoneyInput } from "../money-input";
 import { PropertyPhoto } from "../property-photo";
 import { CheckIcon } from "../icons";
 
@@ -35,7 +39,7 @@ function NumberField({
   onCommit,
   prefix,
   suffix,
-  step = "any",
+  money = false,
 }: {
   id: string;
   label: string;
@@ -43,54 +47,200 @@ function NumberField({
   onCommit: (value: number) => void;
   prefix?: string;
   suffix?: string;
-  step?: string;
+  /** Dollar amount: live comma grouping via the shared money input. */
+  money?: boolean;
 }) {
-  const display = String(Math.round(value * 100) / 100);
+  const { t } = useI18n();
+  const display = money
+    ? formatMoneyInput(value)
+    : String(Math.round(value * 100) / 100);
+  const [text, setText] = useState(display);
+  const [editing, setEditing] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const [syncedDisplay, setSyncedDisplay] = useState(display);
 
-  function commit(input: HTMLInputElement) {
-    const parsed = Number(input.value.replace(/,/g, ""));
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      input.value = display;
-      return;
+  // Follow outside changes (sliders, derived down payment) unless the user
+  // is mid-edit in this field.
+  if (display !== syncedDisplay) {
+    setSyncedDisplay(display);
+    if (!editing) {
+      setText(display);
+      setInvalid(false);
     }
-    onCommit(parsed);
   }
 
+  function commit(): boolean {
+    const parsed = money ? parseMoneyInput(text) : parseNumericInput(text);
+    if (parsed.value === null) {
+      // Blank/invalid is an inline error, never a silent revert or zero.
+      setInvalid(true);
+      return false;
+    }
+    setInvalid(false);
+    setText(
+      money
+        ? formatMoneyInput(parsed.value)
+        : String(Math.round(parsed.value * 100) / 100),
+    );
+    if (parsed.value !== value) onCommit(parsed.value);
+    return true;
+  }
+
+  const errorId = `${id}-error`;
+  const inputClassName =
+    "min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[12px] tabular-nums text-ink outline-none";
+  const sharedProps = {
+    id,
+    name: id,
+    onFocus: () => setEditing(true),
+    onBlur: () => {
+      setEditing(false);
+      commit();
+    },
+    onKeyDown: (event: {
+      key: string;
+      preventDefault: () => void;
+      currentTarget: HTMLInputElement;
+    }) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (commit()) event.currentTarget.blur();
+      }
+    },
+    "aria-label": label,
+    "aria-invalid": invalid || undefined,
+    "aria-describedby": invalid ? errorId : undefined,
+    className: inputClassName,
+  };
+
   return (
-    <label className="block">
-      <span className="text-[10px] text-muted">{label}</span>
+    <div className="block">
+      <label htmlFor={id} className="text-[10px] text-muted">
+        {label}
+      </label>
       <span className="mt-1.5 flex items-center rounded-xl border border-line bg-white/70 focus-within:border-olive/35 focus-within:ring-2 focus-within:ring-olive/15">
         {prefix && (
           <span className="pl-3 text-[11px] text-muted" aria-hidden="true">
             {prefix}
           </span>
         )}
-        <input
-          key={display}
-          id={id}
-          defaultValue={display}
-          onBlur={(event) => commit(event.currentTarget)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commit(event.currentTarget);
-              event.currentTarget.blur();
-            }
-          }}
-          type="number"
-          min={0}
-          step={step}
-          inputMode="decimal"
-          className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[12px] tabular-nums text-ink outline-none"
-          aria-label={label}
-        />
+        {money ? (
+          <MoneyInput
+            {...sharedProps}
+            value={text}
+            onValueChange={(next) => {
+              setText(next);
+              setInvalid(false);
+            }}
+          />
+        ) : (
+          <input
+            {...sharedProps}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setInvalid(false);
+            }}
+          />
+        )}
         {suffix && (
           <span className="pr-3 text-[11px] text-muted" aria-hidden="true">
             {suffix}
           </span>
         )}
       </span>
-    </label>
+      {invalid && (
+        <FieldError id={errorId} alert className="mt-1">
+          {t("add.invalidNumber")}
+        </FieldError>
+      )}
+    </div>
+  );
+}
+
+/** Upfront-cost money field on the dark summary panel. */
+function UpfrontMoneyField({
+  id,
+  label,
+  value,
+  onCommit,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  const { t } = useI18n();
+  const display = formatMoneyInput(value);
+  const [text, setText] = useState(display);
+  const [editing, setEditing] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const [syncedDisplay, setSyncedDisplay] = useState(display);
+
+  if (display !== syncedDisplay) {
+    setSyncedDisplay(display);
+    if (!editing) {
+      setText(display);
+      setInvalid(false);
+    }
+  }
+
+  function commit(): boolean {
+    const parsed = parseMoneyInput(text);
+    if (parsed.value === null) {
+      setInvalid(true);
+      return false;
+    }
+    setInvalid(false);
+    setText(formatMoneyInput(parsed.value));
+    if (parsed.value !== value) onCommit(parsed.value);
+    return true;
+  }
+
+  const errorId = `${id}-error`;
+
+  return (
+    <div>
+      <label htmlFor={id} className="text-[9px] text-cream/80">
+        {label}
+      </label>
+      <MoneyInput
+        id={id}
+        name={id}
+        value={text}
+        onValueChange={(next) => {
+          setText(next);
+          setInvalid(false);
+        }}
+        onFocus={() => setEditing(true)}
+        onBlur={() => {
+          setEditing(false);
+          commit();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (commit()) event.currentTarget.blur();
+          }
+        }}
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? errorId : undefined}
+        className="mt-1 w-full rounded-xl border border-cream/20 bg-cream/10 px-3 py-2 text-[11px] tabular-nums text-cream outline-none focus:border-cream/50"
+      />
+      {invalid && (
+        <FieldError
+          id={errorId}
+          alert
+          className="mt-1 inline-block rounded-md bg-cream px-1.5 py-0.5"
+        >
+          {t("add.invalidNumber")}
+        </FieldError>
+      )}
+    </div>
   );
 }
 
@@ -360,12 +510,13 @@ export function BudgetScreen({
               value={inputs.price}
               onCommit={(value) => apply(withPrice(inputs, value))}
               prefix="$"
-              step="1000"
+              money
             />
           </div>
 
           <input
             type="range"
+            name="budget-price-range"
             min={100_000}
             max={5_000_000}
             step={10_000}
@@ -398,6 +549,7 @@ export function BudgetScreen({
             </div>
             <input
               type="range"
+              name="budget-down-percent-range"
               min={0}
               max={100}
               step={1}
@@ -420,7 +572,6 @@ export function BudgetScreen({
                 value={Math.round(result.downPercent * 100) / 100}
                 onCommit={(value) => apply(withDownPercent(inputs, value))}
                 suffix="%"
-                step="0.5"
               />
               <NumberField
                 id="budget-down-amount"
@@ -428,7 +579,7 @@ export function BudgetScreen({
                 value={Math.round(result.downAmount)}
                 onCommit={(value) => apply(withDownAmount(inputs, value))}
                 prefix="$"
-                step="1000"
+                money
               />
             </div>
           </div>
@@ -466,7 +617,6 @@ export function BudgetScreen({
                   apply({ ...inputs, termYears: Math.round(value) })
                 }
                 suffix={locale === "es" ? "años" : "yrs"}
-                step="1"
               />
               <NumberField
                 id="budget-rate"
@@ -474,7 +624,6 @@ export function BudgetScreen({
                 value={inputs.rate}
                 onCommit={(value) => apply({ ...inputs, rate: value })}
                 suffix="%"
-                step="0.1"
               />
             </div>
           </div>
@@ -492,7 +641,7 @@ export function BudgetScreen({
                   apply({ ...inputs, annualTaxes: value })
                 }
                 prefix="$"
-                step="100"
+                money
               />
               <NumberField
                 id="budget-insurance"
@@ -502,7 +651,7 @@ export function BudgetScreen({
                   apply({ ...inputs, annualInsurance: value })
                 }
                 prefix="$"
-                step="100"
+                money
               />
               <NumberField
                 id="budget-hoa"
@@ -512,7 +661,7 @@ export function BudgetScreen({
                   apply({ ...inputs, monthlyHoa: value })
                 }
                 prefix="$"
-                step="10"
+                money
               />
               <NumberField
                 id="budget-maintenance"
@@ -522,7 +671,7 @@ export function BudgetScreen({
                   apply({ ...inputs, monthlyMaintenance: value })
                 }
                 prefix="$"
-                step="10"
+                money
               />
             </div>
 
@@ -547,7 +696,7 @@ export function BudgetScreen({
                     apply({ ...inputs, monthlyMortgageInsurance: value })
                   }
                   prefix="$"
-                  step="10"
+                  money
                 />
                 <NumberField
                   id="budget-flood-insurance"
@@ -557,7 +706,7 @@ export function BudgetScreen({
                     apply({ ...inputs, monthlyFloodInsurance: value })
                   }
                   prefix="$"
-                  step="10"
+                  money
                 />
                 <NumberField
                   id="budget-other"
@@ -567,7 +716,7 @@ export function BudgetScreen({
                     apply({ ...inputs, monthlyOther: value })
                   }
                   prefix="$"
-                  step="10"
+                  money
                 />
                 <NumberField
                   id="budget-target"
@@ -577,7 +726,7 @@ export function BudgetScreen({
                     apply({ ...inputs, targetMonthly: value })
                   }
                   prefix="$"
-                  step="50"
+                  money
                 />
               </div>
             )}
@@ -717,23 +866,13 @@ export function BudgetScreen({
                   ["initialRepairs", t("budget.initialRepairs")],
                 ] as const
               ).map(([key, label]) => (
-                <label key={key} className="block">
-                  <span className="text-[9px] text-cream/80">{label}</span>
-                  <input
-                    value={String(Math.round(inputs[key] * 100) / 100)}
-                    onChange={(event) => {
-                      const parsed = Number(event.target.value);
-                      if (!Number.isFinite(parsed) || parsed < 0) return;
-                      apply({ ...inputs, [key]: parsed });
-                    }}
-                    type="number"
-                    min={0}
-                    step="10"
-                    inputMode="numeric"
-                    className="mt-1 w-full rounded-xl border border-cream/20 bg-cream/10 px-3 py-2 text-[11px] tabular-nums text-cream outline-none focus:border-cream/50"
-                    aria-label={label}
-                  />
-                </label>
+                <UpfrontMoneyField
+                  key={key}
+                  id={`budget-${key}`}
+                  label={label}
+                  value={inputs[key]}
+                  onCommit={(value) => apply({ ...inputs, [key]: value })}
+                />
               ))}
             </div>
           )}
